@@ -33,8 +33,8 @@
 | GET | `/public/shop` | เหมือน `/billing/shop` แต่ไม่ต้องล็อกอิน (ช่องทางติดต่อบนหน้านโยบาย/ลบข้อมูล) |
 | POST | `/auth/register` | `{ email, password(≥8), name? }` → `{ accessToken, refreshToken, user }` |
 | POST | `/auth/login` | `{ email, password }` → เหมือนข้างบน · บัญชีถูกระงับ = 403 |
-| POST | `/auth/refresh` | `{ refreshToken }` → ชุดใหม่ (ตัวเดิมใช้ซ้ำไม่ได้) |
-| POST | `/auth/logout` | `{ refreshToken? }` → 204 |
+| POST | `/auth/refresh` | `{ refreshToken }` → ชุดใหม่ · ตัวเดิมถูกหมุน (rotate) แต่ยังแลกซ้ำได้ **ภายใน 60 วิ** (2 แท็บ refresh พร้อมกัน / คำตอบหายกลางทาง) เกินนั้น = 401 |
+| POST | `/auth/logout` | `{ refreshToken? }` → 204 · **ลบแถว** token (ไม่เข้าช่วงผ่อนผัน) |
 | GET | `/auth/providers` | `{ providers: ('facebook'\|'google'\|'line')[] }` — ปุ่มโซเชียลที่ตั้งค่าแล้ว (โชว์เฉพาะตัวที่ใช้ได้) |
 | GET | `/auth/oauth/:provider/start` | provider = `google` · `line` · `facebook` → redirect ไปหน้า consent |
 | GET | `/auth/oauth/:provider/callback` | redirect กลับ `FRONTEND_URL/oauth/callback#accessToken=..&refreshToken=..` หรือ `#error=..` |
@@ -115,7 +115,7 @@ key ที่มีตอนนี้: `bug_reply` (P8 · `community`, `communit
 | GET | `/lots?systemId&costMissing=true` | ล่าสุดก่อน + `crabCount/aliveCount/soldCount/deadCount` |
 | POST | `/lots` | `{ systemId, sellerId?, receivedAt?, totalCost?(null = ใส่ทีหลัง), note? }` |
 | GET | `/lots/:id` | + `crabs[]` (มี `allocatedCost`) |
-| PATCH | `/lots/:id` | เปลี่ยน `totalCost` → แบ่งต้นทุนให้ทุกตัวตามน้ำหนักตอนรับเข้า (ไม่มีน้ำหนักครบ = แบ่งเท่ากัน · เศษยกให้ตัวสุดท้าย) |
+| PATCH | `/lots/:id` | `{ sellerId?, receivedAt?, totalCost?, note? }` · เปลี่ยน `totalCost` → แบ่งต้นทุนให้ทุกตัวตามน้ำหนักตอนรับเข้า (ไม่มีน้ำหนักครบ = แบ่งเท่ากัน · เศษยกให้ตัวสุดท้าย) · เปลี่ยน**วัน**ของ `receivedAt` (= วันเริ่มนับ "เลี้ยงมากี่วัน") → เลื่อน "รอบรับเข้า" ตาม (รอบเช็คแรกของปูแต่ละตัวที่อยู่วันเดียวกับวันรับเดิม · คงเวลาเดิม · ไม่เลยตอนนี้ · ถ้าจะข้ามรอบถัดไปของปูตัวนั้น = ไม่เลื่อนตัวนั้น) + คำนวณ `lastCheckedAt` ใหม่ · วันที่เกินวันนี้ = 400 |
 | DELETE | `/lots/:id` | ได้เฉพาะล็อตที่ไม่มีปูแล้ว |
 
 ### ปู + การเช็ค

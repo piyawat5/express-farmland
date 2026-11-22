@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { badRequest } from '../../lib/http';
 import { assertOwned } from '../../lib/scope';
+import { ymdLocal } from '../../lib/feedingCycle';
 import type { AuthUser } from '../auth.service';
 
 // ════════════════════════════════════════════════════════════════════
@@ -151,11 +152,51 @@ export async function createLot(user: AuthUser, input: LotInput) {
   });
 }
 
+/**
+ * เปลี่ยนวันรับล็อต → เลื่อน "รอบรับเข้า" ของปูในล็อตตามไปด้วย
+ * (ผู้ใช้ 2026-11-22: จะแก้วันรับปู แต่ไปแก้วันเช็คทีละตัวแทน เพราะไม่มีที่แก้วันของล็อต)
+ * - รอบรับเข้า = รอบเช็คแรกของปูแต่ละตัวที่อยู่ "วันเดียวกับวันรับเดิม" (ตอนรับปูเข้าระบบลงวันนั้นให้เอง)
+ *   ปูที่เพิ่มเข้าล็อตทีหลัง / รอบที่ผู้ใช้แก้วันไปแล้ว = ไม่แตะ
+ * - คงเวลาเดิมของรอบนั้น เปลี่ยนแค่วัน · ไม่เลยเวลานี้ · ไม่ข้ามรอบถัดไปของปูตัวนั้น (ข้าม = ไม่เลื่อน)
+ *   → ลำดับรอบเช็คไม่เปลี่ยน ค่า last* อื่นจึงเหมือนเดิม คำนวณใหม่แค่ lastCheckedAt
+ */
+async function shiftIntakeChecks(tx: Tx, lotId: number, oldAt: Date, newAt: Date) {
+  const oldDay = ymdLocal(oldAt);
+  const now = Date.now();
+  const crabs = await tx.crab.findMany({
+    where: { lotId, deletedAt: null },
+    select: {
+      id: true,
+      checks: { orderBy: [{ checkedAt: 'asc' }, { id: 'asc' }], take: 2, select: { id: true, checkedAt: true } },
+    },
+  });
+  const moves: { checkId: number; crabId: number; at: Date }[] = [];
+  for (const c of crabs) {
+    const [first, second] = c.checks;
+    if (!first || ymdLocal(first.checkedAt) !== oldDay) continue;
+    const at = new Date(first.checkedAt);
+    at.setFullYear(newAt.getFullYear(), newAt.getMonth(), newAt.getDate());
+    if (at.getTime() > now) at.setTime(now);
+    if (second && at.getTime() > second.checkedAt.getTime()) continue;
+    moves.push({ checkId: first.id, crabId: c.id, at });
+  }
+  if (!moves.length) return 0;
+  const cases = Prisma.join(
+    moves.map((m) => Prisma.sql`WHEN ${m.checkId} THEN ${m.at}`),
+    ' ',
+  );
+  await tx.$executeRaw`UPDATE \`CrabCheck\` SET \`checkedAt\` = CASE \`id\` ${cases} END WHERE \`id\` IN (${Prisma.join(moves.map((m) => m.checkId))})`;
+  await tx.$executeRaw`UPDATE \`Crab\` c SET c.\`lastCheckedAt\` = (SELECT MAX(k.\`checkedAt\`) FROM \`CrabCheck\` k WHERE k.\`crabId\` = c.\`id\`) WHERE c.\`id\` IN (${Prisma.join(moves.map((m) => m.crabId))})`;
+  return moves.length;
+}
+
 export async function updateLot(user: AuthUser, id: number, input: Partial<Omit<LotInput, 'systemId'>>) {
   const lot = assertOwned(await prisma.crabLot.findUnique({ where: { id } }), user, 'ล็อตนี้');
   await assertSellerOwned(user, input.sellerId);
   if (input.totalCost != null && input.totalCost < 0) throw badRequest('ราคาต้องไม่ติดลบ');
+  if (input.receivedAt && ymdLocal(input.receivedAt) > ymdLocal(new Date())) throw badRequest('วันที่รับปูต้องไม่เกินวันนี้');
   const costChanged = input.totalCost !== undefined && (input.totalCost ?? null) !== (lot.totalCost?.toNumber() ?? null);
+  const dayChanged = !!input.receivedAt && ymdLocal(input.receivedAt) !== ymdLocal(lot.receivedAt);
 
   return prisma.$transaction(async (tx) => {
     const updated = await tx.crabLot.update({
@@ -170,6 +211,7 @@ export async function updateLot(user: AuthUser, id: number, input: Partial<Omit<
       },
       select: LOT_SELECT,
     });
+    if (dayChanged) await shiftIntakeChecks(tx, id, lot.receivedAt, input.receivedAt!);
     if (costChanged) await allocateLotCost(tx, id);
     return updated;
   }, TX_OPTS);

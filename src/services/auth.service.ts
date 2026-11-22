@@ -123,30 +123,46 @@ export async function login(input: { email: string; password: string }, userAgen
   return { ...tokens, user: publicUser(user) };
 }
 
+/**
+ * token ที่เพิ่งถูกหมุน (rotate) ไปไม่เกินเท่านี้ ยังแลกชุดใหม่ได้
+ * เจอจริง (2026-11-22): เปิด 2 แท็บ token หมดอายุพร้อมกัน → ทั้ง 2 แท็บส่ง refresh token ตัวเดียวกัน
+ * → แท็บที่มาช้ากว่าโดน 401 แล้วถูกเตะออก ("เซสชันหมดอายุหรือไม่ถูกต้อง") · คำตอบหายกลางทาง (เน็ตมือถือ/รีโหลดหน้า) ก็เหมือนกัน
+ * ⚠️ `revokedAt` จึงแปลว่า "ถูกหมุนไปแล้ว" อย่างเดียว — ออกจากระบบ/ระงับบัญชี ต้อง "ลบแถว" (ไม่งั้นช่วงผ่อนผันนี้ชุบชีวิตกลับมาได้)
+ */
+const ROTATE_GRACE_MS = 60_000;
+
 export async function refresh(rawToken: string, userAgent?: string | null) {
   const record = await prisma.refreshToken.findUnique({
     where: { tokenHash: sha256(rawToken) },
     include: { user: true },
   });
-  if (!record || record.revokedAt || record.expiresAt < new Date() || !record.user.active) {
+  const now = Date.now();
+  if (!record || record.expiresAt.getTime() < now || !record.user.active) {
     throw new AppError(401, 'กรุณาเข้าสู่ระบบใหม่');
   }
-  // rotation: ปิดตัวเดิมแบบมีเงื่อนไข → token เดียวกันใช้ refresh ซ้ำไม่ได้แม้ยิงพร้อมกัน
-  const changed = await prisma.refreshToken.updateMany({
-    where: { id: record.id, revokedAt: null },
-    data: { revokedAt: new Date() },
-  });
-  if (changed.count !== 1) throw new AppError(401, 'กรุณาเข้าสู่ระบบใหม่');
+  const inGrace = (revokedAt: Date | null | undefined) => !!revokedAt && now - revokedAt.getTime() <= ROTATE_GRACE_MS;
+  if (!record.revokedAt) {
+    // rotation: ปิดตัวเดิมแบบมีเงื่อนไข → 2 คำขอพร้อมกันปิดได้ตัวเดียว
+    const changed = await prisma.refreshToken.updateMany({
+      where: { id: record.id, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    if (changed.count !== 1) {
+      // อีกคำขอหมุนไปพร้อมกันพอดี (ผ่อนผันได้) หรือเพิ่งออกจากระบบ (แถวถูกลบ = ไม่ได้)
+      const again = await prisma.refreshToken.findUnique({ where: { id: record.id }, select: { revokedAt: true } });
+      if (!inGrace(again?.revokedAt)) throw new AppError(401, 'กรุณาเข้าสู่ระบบใหม่');
+    }
+  } else if (!inGrace(record.revokedAt)) {
+    throw new AppError(401, 'กรุณาเข้าสู่ระบบใหม่');
+  }
   const tokens = await issueTokens(record.user, userAgent);
   return { ...tokens, user: publicUser(record.user) };
 }
 
+/** ออกจากระบบ = ลบแถว (ไม่ใช่ตั้ง revokedAt — ดู ROTATE_GRACE_MS) */
 export async function logout(rawToken: string | undefined) {
   if (!rawToken) return;
-  await prisma.refreshToken.updateMany({
-    where: { tokenHash: sha256(rawToken), revokedAt: null },
-    data: { revokedAt: new Date() },
-  });
+  await prisma.refreshToken.deleteMany({ where: { tokenHash: sha256(rawToken) } });
 }
 
 /** โปรไฟล์ตัวเอง + สิทธิ์ใช้งาน (หน้าเว็บใช้ตัดสินว่าจะพาไปหน้าไหน) */

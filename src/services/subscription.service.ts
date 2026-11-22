@@ -504,8 +504,8 @@ export async function updateUserByAdmin(
   if (!user) throw notFound('ไม่พบผู้ใช้');
   const updated = await prisma.user.update({ where: { id }, data: input, select: ADMIN_USER_SELECT });
   if (input.active === false) {
-    // ระงับ = เตะออกจากทุกเครื่อง (refresh ไม่ได้อีก)
-    await prisma.refreshToken.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: new Date() } });
+    // ระงับ = เตะออกจากทุกเครื่อง (refresh ไม่ได้อีก) · ลบแถว ไม่ใช่ตั้ง revokedAt (= ถูกหมุน ยังผ่อนผันได้ 1 นาที)
+    await prisma.refreshToken.deleteMany({ where: { userId: id } });
   }
   invalidateAccess(id);
   return updated;
