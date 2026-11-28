@@ -18,6 +18,8 @@ export type ShopSettings = {
   lineOaUrl: string | null;
   /** หมดอายุแล้วยังใช้ต่อได้อีกกี่วัน (ช่วงผ่อนผันให้โอนต่ออายุ) */
   graceDays: number;
+  /** ทดลองใช้ฟรีกี่วัน (ลูกค้ากดเริ่มเองบนหน้าแพ็กเกจ ไม่ต้องแนบสลิป · บัญชีละครั้ง) · 0 = ปิด */
+  trialDays: number;
 };
 
 export const DEFAULT_SHOP: ShopSettings = {
@@ -29,6 +31,7 @@ export const DEFAULT_SHOP: ShopSettings = {
   facebookUrl: null,
   lineOaUrl: null,
   graceDays: 3,
+  trialDays: 30,
 };
 
 const SHOP_KEY = 'shop';

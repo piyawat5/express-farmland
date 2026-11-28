@@ -21,7 +21,8 @@
   expiresAt: string|null,          // วันหมดอายุจริง
   graceUntil: string|null,         // ใช้ต่อได้ถึง (หมดอายุ + ช่วงผ่อนผัน)
   daysLeft: number|null,           // ติดลบ = เลยวันหมดอายุแล้ว (อยู่ในช่วงผ่อนผัน)
-  pendingSlips: number
+  pendingSlips: number,
+  trial: boolean                   // สิทธิ์ที่ใช้อยู่/หมดไปล่าสุดเป็นช่วงทดลองใช้ (planName = "ทดลองใช้ฟรี")
 }
 ```
 `GRACE` = หมดอายุแล้วแต่ยังอยู่ในช่วงผ่อนผัน (`graceDays` ในตั้งค่าร้าน ค่าเริ่มต้น 3 วัน) — ยังใช้ได้ แต่ควรโชว์แถบเตือนให้ต่ออายุ
@@ -49,9 +50,10 @@ redirect URI ที่ต้องลงทะเบียนในแต่ล�
 | PATCH | `/auth/me` | `{ name?, notifyEmail?, weightUnit? 'KHIT'\|'GRAM', emailHours?: number[](0–23) }` · `notifyEmail: ''` หรือ `null` = ไม่ส่งอีเมล · `emailHours: []` = ไม่ส่งตามเวลา |
 | PATCH | `/auth/me/prefs` | object ใดๆ → merge ลง `uiPrefs` (ธีม/เสียง/หน้าแรก/ทัวร์) → คืน prefs ทั้งก้อน |
 | POST | `/auth/me/password` | `{ currentPassword?, newPassword }` (บัญชี OAuth ตั้งครั้งแรกไม่ต้องใส่รหัสเดิม) → 204 |
-| GET | `/billing/shop` | `{ shopName, promptPayId, promptPayName, phone, facebookName, facebookUrl, lineOaUrl, graceDays }` |
+| GET | `/billing/shop` | `{ shopName, promptPayId, promptPayName, phone, facebookName, facebookUrl, lineOaUrl, graceDays, trialDays }` |
 | GET | `/billing/plans` | แพ็กเกจที่เปิดขาย `[{ id, code, name, description, priceTHB, durationDays(null=ซื้อขาด) }]` |
-| GET | `/billing/me` | `{ access, slips[], subscriptions[] }` |
+| GET | `/billing/me` | `{ access, slips[], subscriptions[], trial: { days, available } }` · `available` = เปิดทดลอง (`trialDays > 0`) และบัญชีนี้ไม่เคยมีสิทธิ์เลย (`reason = NONE`) |
+| POST | `/billing/trial` | ทดลองใช้ฟรี `trialDays` วัน เปิดทันทีไม่ต้องแนบสลิป → 201 `access` · บัญชีละครั้ง: เคยมีสิทธิ์แถวไหนมาก่อน (รวมที่ถูกยกเลิก) / แอดมิน / ปิดทดลอง = 400 · ล็อกแถวผู้ใช้ (กดรัวได้สิทธิ์แถวเดียว) · อีเมลบอกแอดมินทุกคน · ซื้อแพ็กเกจระหว่างทดลอง = นับต่อจากวันหมดทดลอง |
 | POST | `/billing/slips` | `{ planId, imageUrl, imagePublicId?, amount?, note? }` → 201 · มีสลิปรอตรวจได้ไม่เกิน 3 ใบ · ส่งซ้ำภายใน 1 นาที = 400 (ล็อกแถวผู้ใช้ 2 คำขอพร้อมกันได้ใบเดียว) · ส่งแล้วอีเมลหาแอดมินทุกคน (`notifyEmail` ก่อน ไม่มีใช้อีเมลล็อกอิน) พร้อมรูปสลิป + ลิงก์หน้าตรวจ |
 | POST | `/uploads/image?kind=slip\|crab\|bug` | multipart field `image` (≤8MB) → `{ url, publicId }` · ไม่ได้ตั้ง Cloudinary = 503 |
 | GET | `/bugs` | (P8) เรื่องที่ฉันแจ้ง ล่าสุดก่อน `[{ id, excerpt, photo, pageTitle, status, userUnread, adminUnread, comments, lastActivityAt, createdAt }]` |
@@ -85,7 +87,7 @@ key ที่มีตอนนี้: `bug_reply` (P8 · `community`, `communit
 | POST | `/admin/slips/:id/reject` | `{ reason }` (บังคับ — ลูกค้าเห็น) |
 | GET/POST | `/admin/plans` | `{ code, name, description?, priceTHB, durationDays?(null=ซื้อขาด), active?, sortOrder? }` |
 | PATCH/DELETE | `/admin/plans/:id` | ลบได้เฉพาะแพ็กเกจที่ยังไม่มีคนใช้ (ที่ใช้แล้วให้ `active:false`) |
-| GET/PUT | `/admin/settings` | ตั้งค่าร้าน · `promptPayId` = เบอร์ 10 หลัก หรือเลขบัตร 13 หลัก · ลิงก์ใส่ `''` = ลบ |
+| GET/PUT | `/admin/settings` | ตั้งค่าร้าน · `promptPayId` = เบอร์ 10 หลัก หรือเลขบัตร 13 หลัก · ลิงก์ใส่ `''` = ลบ · `trialDays` 0–90 (ค่าเริ่มต้น 30 · 0 = ปิดทดลองใช้ฟรี) |
 | GET | `/admin/bugs?status=OPEN\|RECEIVED\|FIXING\|FIXED\|NEED_INFO&unread=1&skip&take` | (P8) `{ total, counts{สถานะ: n}, unread, items: [BugRow + user{id,name,email}] }` · ยังไม่อ่านขึ้นก่อน · `OPEN` = ยังไม่แก้ |
 | GET | `/admin/bugs/:id` | `BugDetail + user` · เปิดอ่าน = `adminUnread:false` |
 | POST | `/admin/bugs/:id/reply` | `{ body?, photos?, status? }` ต้องมีอย่างน้อย 1 อย่าง (ข้อความว่าง+สถานะเดิม = 400) → `BugDetail` · ผู้ใช้ได้ ⚠ `bug_reply` |

@@ -31,12 +31,15 @@ export type Access = {
   /** เหลืออีกกี่วันก่อนหมดอายุ (ปัดขึ้น) */
   daysLeft: number | null;
   pendingSlips: number;
+  /** สิทธิ์ที่ใช้อยู่ (หรือหมดไปล่าสุด) เป็นช่วงทดลองใช้ */
+  trial: boolean;
 };
 
 type SubLike = {
   startsAt: Date;
   expiresAt: Date | null;
   revokedAt: Date | null;
+  source: SubscriptionSource;
   plan: { name: string } | null;
 };
 
@@ -76,26 +79,29 @@ export function computeAccess(
   graceDays: number,
   now = new Date(),
 ): Access {
-  const base = { pendingSlips, lifetime: false, planName: null, expiresAt: null, graceUntil: null, daysLeft: null };
+  const base = { pendingSlips, lifetime: false, planName: null, expiresAt: null, graceUntil: null, daysLeft: null, trial: false };
   if (!user.active) return { ...base, active: false, reason: 'SUSPENDED' };
   if (user.role === 'ADMIN') return { ...base, active: true, reason: 'ADMIN', lifetime: true };
 
   const { expiry, lifetime, last } = effectiveExpiry(subs, now);
-  const planName = last?.plan?.name ?? (last ? 'สิทธิ์จากแอดมิน' : null);
-  if (lifetime) return { ...base, active: true, reason: 'ACTIVE', lifetime: true, planName };
+  const trial = last?.source === 'TRIAL';
+  const planName = last?.plan?.name ?? (trial ? 'ทดลองใช้ฟรี' : last ? 'สิทธิ์จากแอดมิน' : null);
+  if (lifetime) return { ...base, active: true, reason: 'ACTIVE', lifetime: true, planName, trial };
   if (!expiry) return { ...base, active: false, reason: subs.length ? 'EXPIRED' : 'NONE' };
 
   const graceUntil = new Date(+expiry + graceDays * DAY_MS);
   const daysLeft = Math.ceil((+expiry - +now) / DAY_MS);
-  if (now < expiry) return { ...base, active: true, reason: 'ACTIVE', planName, expiresAt: expiry, graceUntil, daysLeft };
-  if (now < graceUntil) return { ...base, active: true, reason: 'GRACE', planName, expiresAt: expiry, graceUntil, daysLeft };
-  return { ...base, active: false, reason: 'EXPIRED', planName, expiresAt: expiry, graceUntil, daysLeft };
+  const dated = { ...base, planName, expiresAt: expiry, graceUntil, daysLeft, trial };
+  if (now < expiry) return { ...dated, active: true, reason: 'ACTIVE' };
+  if (now < graceUntil) return { ...dated, active: true, reason: 'GRACE' };
+  return { ...dated, active: false, reason: 'EXPIRED' };
 }
 
 const SUB_SELECT = {
   startsAt: true,
   expiresAt: true,
   revokedAt: true,
+  source: true,
   plan: { select: { name: true } },
 } satisfies Prisma.SubscriptionSelect;
 
@@ -245,7 +251,7 @@ export function listMySlips(userId: number) {
 }
 
 export async function getMyBilling(userId: number) {
-  const [access, slips, subscriptions] = await Promise.all([
+  const [access, slips, subscriptions, shop] = await Promise.all([
     getAccess(userId, { fresh: true }),
     listMySlips(userId),
     prisma.subscription.findMany({
@@ -254,8 +260,52 @@ export async function getMyBilling(userId: number) {
       take: 20,
       include: { plan: { select: { name: true } } },
     }),
+    getShopSettings(),
   ]);
-  return { access, slips, subscriptions };
+  // NONE = ไม่เคยมีสิทธิ์แถวไหนเลย (แม้แต่ที่ถูกยกเลิก) · ตัวตัดสินจริงอยู่ใน startTrial
+  const trial = { days: shop.trialDays, available: shop.trialDays > 0 && access.reason === 'NONE' };
+  return { access, slips, subscriptions, trial };
+}
+
+// ── ทดลองใช้ฟรี ──────────────────────────────────────────────────────
+// ลูกค้ากดเองบนหน้าแพ็กเกจ เปิดทันที (ไม่ต้องรอแอดมิน = คนที่สมัครตอนกลางคืนใช้ได้เลย)
+// บัญชีละครั้ง: เคยมีสิทธิ์แถวไหนมาก่อน (จ่ายแล้ว / แอดมินให้ / ทดลองแล้ว / ถูกยกเลิก) = ไม่ได้
+
+export async function startTrial(userId: number) {
+  const shop = await getShopSettings();
+  if (shop.trialDays <= 0) throw badRequest('ตอนนี้ปิดการทดลองใช้ฟรีอยู่');
+  await prisma.$transaction(async (tx) => {
+    // ล็อกแถวผู้ใช้ → กดรัว/2 แท็บพร้อมกัน ตัวที่ 2 รอแล้วเจอสิทธิ์ของตัวแรก
+    const [user] = await tx.$queryRaw<{ role: Role }[]>`SELECT \`role\` FROM \`User\` WHERE \`id\` = ${userId} FOR UPDATE`;
+    if (!user) throw notFound('ไม่พบผู้ใช้');
+    if (user.role === 'ADMIN') throw badRequest('แอดมินใช้งานได้อยู่แล้ว ไม่ต้องทดลอง');
+    if (await tx.subscription.count({ where: { userId } })) throw badRequest('บัญชีนี้ใช้สิทธิ์ทดลองหรือเปิดใช้งานไปแล้ว');
+    await grantInTx(tx, userId, { days: shop.trialDays, source: 'TRIAL', grantedById: null, note: 'ลูกค้ากดทดลองใช้เอง' });
+  });
+  invalidateAccess(userId);
+  void notifyAdminsNewTrial(userId, shop.trialDays).catch((err) => console.error('แจ้งแอดมินคนเริ่มทดลองไม่สำเร็จ:', err));
+  return getAccess(userId, { fresh: true });
+}
+
+/** มีคนเริ่มทดลองใช้ → อีเมลหาแอดมิน (ไว้ทักไปถามผลตอนใกล้หมด) */
+async function notifyAdminsNewTrial(userId: number, days: number) {
+  const [user, admins] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { name: true, email: true, notifyEmail: true, oauthAccounts: { select: { provider: true } } } }),
+    prisma.user.findMany({ where: { role: 'ADMIN', active: true }, select: { email: true, notifyEmail: true } }),
+  ]);
+  if (!user) return;
+  const to = [...new Set(admins.map(contactEmail).filter((e): e is string => !!e))];
+  if (!to.length) return;
+  const who = user.name ? `${user.name} (${user.email})` : user.email;
+  const via = user.oauthAccounts.map((a) => a.provider).join(', ') || 'อีเมล';
+  const reach = contactEmail(user);
+  await sendNotificationEmail({
+    to: to.join(', '),
+    subject: `🌱 มีคนเริ่มทดลองใช้ · ${user.name ?? user.email}`,
+    heading: 'มีคนเริ่มทดลองใช้ฟรี',
+    // ชื่อ/อีเมลลูกค้าพิมพ์เอง → escape (renderEmail วางข้อความลง HTML ตรงๆ)
+    content: `ลูกค้า: ${escapeHtml(who)}\nสมัครด้วย: ${via}\nทดลอง ${days} วัน\n${reach ? `ติดต่อทางอีเมล: ${escapeHtml(reach)}` : 'ยังไม่มีอีเมลที่ติดต่อได้'}`,
+  });
 }
 
 // ── หลังบ้าน: ให้สิทธิ์ / อนุมัติสลิป ────────────────────────────────────
@@ -270,7 +320,8 @@ export type GrantInput = {
   lifetime?: boolean;
   source: SubscriptionSource;
   note?: string | null;
-  grantedById: number;
+  /** null = ลูกค้าเริ่มเอง (ทดลองใช้ฟรี) */
+  grantedById: number | null;
   slipId?: number | null;
 };
 

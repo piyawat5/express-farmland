@@ -202,6 +202,7 @@ router.put(
       facebookUrl: optUrl,
       lineOaUrl: optUrl,
       graceDays: z.number().int().min(0).max(30).optional(),
+      trialDays: z.number().int().min(0).max(90).optional(),
     }),
   }),
   asyncHandler(async (req, res) => {

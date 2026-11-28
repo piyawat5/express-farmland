@@ -24,6 +24,7 @@ export const publicShopHandler = asyncHandler(async (_req, res) => {
     facebookUrl: s.facebookUrl,
     lineOaUrl: s.lineOaUrl,
     graceDays: s.graceDays,
+    trialDays: s.trialDays,
   });
 });
 
@@ -58,6 +59,14 @@ router.post(
   validate({ body: slipBody }),
   asyncHandler(async (req, res) => {
     res.status(201).json(serialize(await subs.createSlip(req.user!.id, req.body)));
+  }),
+);
+
+/** ทดลองใช้ฟรี — เปิดสิทธิ์ทันทีไม่ต้องแนบสลิป · ได้เฉพาะบัญชีที่ยังไม่เคยมีสิทธิ์เลย → access ใหม่ */
+router.post(
+  '/trial',
+  asyncHandler(async (req, res) => {
+    res.status(201).json(serialize(await subs.startTrial(req.user!.id)));
   }),
 );
 

@@ -1,5 +1,8 @@
 # คู่มือขึ้นเว็บ v2 (Plesk / Host Atom)
 
+> ✅ **2026-11-28 ขึ้นเว็บแล้ว และใช้ subdomain ถาวร (ไม่ทำขั้น E)**: หน้าเว็บ `farmland2.family-sivarom.com` · API `api-farmland2.family-sivarom.com` · เดโม `demo-farmland.family-sivarom.com` (ยังไม่ได้ขึ้น)
+> หน้าเว็บ `.env.production` ชี้ API นี้แล้ว และ `.env.demo` ใส่ `VITE_APP_URL` แล้ว → `npm run build` / `npm run build:demo` เฉยๆ ได้เลย
+
 > เขียนตอน P9 (2026-11-15) · ทำตามลำดับ **ขั้น A → B → C → D** · ขั้น E (ย้ายจริง) ทำหลังลองใช้จนพอใจแล้ว
 > v1 ยังใช้งานได้ตามปกติตลอดขั้น A–D (คนละโดเมน คนละฐานข้อมูล)
 
@@ -55,7 +58,7 @@
 7. **เช็ค:** เปิด `https://api-farmland2.family-sivarom.com/api/health` → ต้องเห็น `"status":"ok"` และ `"realtime":{"enabled":true,"path":"/ws"}`
 
 ## ขั้น C — หน้าเว็บจริง
-1. ที่เครื่อง (โฟลเดอร์ `farmland-web`, branch `v2`) — `npm run build` ตามปกติ · ✅ ตั้งไว้แล้ว (2026-11-16): ไฟล์ `.env.production.local` (ไม่ขึ้น git) ทับ `VITE_API_BASE_URL` เป็น `https://api-farmland2.family-sivarom.com/api` → build กี่ครั้งก็ชี้ API ใหม่จนกว่าจะลบไฟล์นี้ (ขั้น E)
+1. ที่เครื่อง (โฟลเดอร์ `farmland-web`, branch `v2`) — `npm run build` ตามปกติ · `.env.production` ชี้ `https://api-farmland2.family-sivarom.com/api` ถาวรแล้ว (2026-11-28 · ไฟล์ `.env.production.local` ที่เคยใช้ทับ ลบทิ้งแล้ว)
 2. zip **ของข้างใน** `dist/` (รวมไฟล์ `.htaccess` ที่ซ่อนอยู่) → Plesk → subdomain หน้าเว็บ → File Manager → อัปโหลดลงโฟลเดอร์หลัก (`httpdocs`) → Extract
 3. Apache & nginx Settings ของ subdomain นี้ → **Proxy mode ต้องติ๊กไว้** (ค่าเริ่มต้น) — ไม่งั้นกดรีเฟรชหน้าลึก ๆ แล้ว 404
 4. **ล็อกอินโซเชียล** — เพิ่มที่อยู่ใหม่ (ของเดิม v1 เก็บไว้):
@@ -65,10 +68,7 @@
 5. **เช็ค:** เปิดหน้าเว็บ → ล็อกอินแอดมิน (Google อีเมลแอดมิน หรือรหัสจาก seed) → หลังบ้าน → **ตั้งค่าร้าน** (เลขพร้อมเพย์/ลิงก์ติดต่อ) + **แพ็กเกจ & ราคา** (ตั้งราคาจริง)
 
 ## ขั้น D — เดโม
-1. ที่เครื่อง: ใส่ลิงก์หน้าเว็บจริง (ปุ่ม "สมัครใช้กับฟาร์มของคุณ" ในเดโม) แล้ว build:
-   ```bash
-   VITE_APP_URL=https://farmland2.family-sivarom.com npm run build:demo
-   ```
+1. ที่เครื่อง: `npm run build:demo` (ลิงก์หน้าเว็บจริงของปุ่ม "สมัครใช้กับฟาร์มของคุณ" อยู่ใน `.env.demo` แล้ว)
 2. zip ของข้างใน `dist-demo/` → อัปโหลดลง subdomain เดโม → Extract · Proxy mode ติ๊กไว้
 3. เดโมไม่ต้องมี backend ไม่ต้องตั้งอะไรเพิ่ม
 
