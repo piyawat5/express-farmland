@@ -1,10 +1,11 @@
 import { Prisma, type BoxSide, type SystemLayout } from '@prisma/client';
+import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
 import { badRequest } from '../../lib/http';
 import { assertOwned } from '../../lib/scope';
 import type { AuthUser } from '../auth.service';
 import { defaultRulesData } from '../reminders/defaults';
-import { defaultParamsData } from '../water/defaults';
+import { applyWaterDefaults, recalcAutoDoses } from '../water/defaults';
 import { checkEveryDays } from '../reminders/rule.service';
 import { TX_OPTS } from './lot.service';
 
@@ -17,6 +18,8 @@ import { TX_OPTS } from './lot.service';
 
 export const MAX_ROWS = 30;
 export const MAX_COLS = 60;
+/** ปริมาณน้ำทั้งระบบ (ลิตร) — ใช้คำนวณจำนวนสารปรุงน้ำ */
+export const waterLiters = z.number().int('ใส่ลิตรเป็นจำนวนเต็ม').min(10, 'น้ำในระบบอย่างน้อย 10 ลิตร').max(100_000, 'น้ำในระบบไม่เกิน 100,000 ลิตร');
 
 /** 0 → A, 25 → Z, 26 → AA */
 export function rowLetter(i: number): string {
@@ -47,6 +50,7 @@ const SYSTEM_SELECT = {
   rows: true,
   cols: true,
   sortOrder: true,
+  waterLiters: true,
   createdAt: true,
 } satisfies Prisma.CrabSystemSelect;
 
@@ -88,7 +92,7 @@ async function assertNameFree(db: Prisma.TransactionClient, ownerId: number, nam
   if (dup) throw badRequest(`มีระบบชื่อ "${name}" แล้ว ตั้งชื่ออื่น`);
 }
 
-export async function createSystem(user: AuthUser, input: { name: string; layout: SystemLayout; rows: number; cols: number }) {
+export async function createSystem(user: AuthUser, input: { name: string; layout: SystemLayout; rows: number; cols: number; waterLiters?: number | null }) {
   assertSize(input.rows, input.cols);
   const name = input.name.trim();
   return prisma.$transaction(async (tx) => {
@@ -97,7 +101,7 @@ export async function createSystem(user: AuthUser, input: { name: string; layout
     await assertNameFree(tx, user.id, name);
     const count = await tx.crabSystem.count({ where: { ownerId: user.id } });
     const system = await tx.crabSystem.create({
-      data: { ownerId: user.id, name, layout: input.layout, rows: input.rows, cols: input.cols, sortOrder: count + 1 },
+      data: { ownerId: user.id, name, layout: input.layout, rows: input.rows, cols: input.cols, sortOrder: count + 1, waterLiters: input.waterLiters ?? null },
       select: SYSTEM_SELECT,
     });
     await tx.crabBox.createMany({
@@ -105,13 +109,13 @@ export async function createSystem(user: AuthUser, input: { name: string; layout
     });
     // แจ้งเตือนเริ่มต้น 6 เรื่อง (ข้อ 4.4.4)
     await tx.reminderRule.createMany({ data: defaultRulesData(user.id, system.id, new Date()) });
-    // ค่าน้ำเริ่มต้น 8 ค่า (ข้อ 5.7) — ยังไม่มีเกณฑ์ ผู้ใช้ตั้งเองครั้งแรก
-    await tx.waterParam.createMany({ data: defaultParamsData(user.id, system.id) });
+    // ค่าน้ำ 8 ค่า + เกณฑ์ + กฎต่ำ/สูง ตามค่ามาตรฐาน (ลูกค้าขอ 2026-11-28) — จำนวนสารคิดจากปริมาณน้ำ
+    await applyWaterDefaults(tx, user.id, system.id, input.waterLiters ?? null);
     return { ...system, aliveCrabs: 0 };
   }, TX_OPTS);
 }
 
-export async function updateSystem(user: AuthUser, id: number, input: { name?: string; rows?: number; cols?: number }) {
+export async function updateSystem(user: AuthUser, id: number, input: { name?: string; rows?: number; cols?: number; waterLiters?: number | null }) {
   const system = assertOwned(await prisma.crabSystem.findUnique({ where: { id } }), user, 'ระบบปูนี้');
   const rows = input.rows ?? system.rows;
   const cols = input.cols ?? system.cols;
@@ -169,12 +173,14 @@ export async function updateSystem(user: AuthUser, id: number, input: { name?: s
       }
       if (create.length) await tx.crabBox.createMany({ data: create });
     }
+    // ปริมาณน้ำเปลี่ยน → "ค่าจะขึ้น" ของกฎใส่สารมาตรฐานคิดใหม่ (กฎที่แก้เองแล้วไม่แตะ)
+    if (input.waterLiters !== undefined && input.waterLiters !== system.waterLiters) await recalcAutoDoses(tx, id, input.waterLiters);
     return tx.crabSystem.update({
       where: { id },
-      data: { name: input.name?.trim() || undefined, rows, cols },
+      data: { name: input.name?.trim() || undefined, rows, cols, ...(input.waterLiters !== undefined ? { waterLiters: input.waterLiters } : {}) },
       select: SYSTEM_SELECT,
     });
-  });
+  }, TX_OPTS);
 }
 
 /** ลบได้เฉพาะระบบที่ไม่เคยมีปูเลย (มีประวัติปู/ขาย = ต้องเก็บไว้ทำบัญชี) */

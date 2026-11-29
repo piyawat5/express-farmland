@@ -47,6 +47,20 @@ export function doseFor(value: number, min: number | null, max: number | null, r
   return roundDose(gap / (rule.effect / rule.amount));
 }
 
+/**
+ * "ค่าจะขึ้น" ของกฎมาตรฐาน = ความแรงของสาร ÷ ปริมาณน้ำ (ลิตร) · ไม่รู้ลิตร = null (ใส่เท่า amount ทุกครั้ง)
+ * ปัดให้อ่านง่าย: ≥ 1 ทศนิยม 1 ตำแหน่ง · < 1 สองตำแหน่ง · < 0.1 สามตำแหน่ง (ระบบใหญ่มาก)
+ */
+export function effectFor(strength: number, liters: number | null | undefined): number | null {
+  if (!liters || liters <= 0) return null;
+  const x = strength / liters;
+  const d = x >= 1 ? 10 : x >= 0.1 ? 100 : 1000;
+  return Math.max(0.001, Math.round(x * d) / d);
+}
+
+/** กฎ "วัดซ้ำพรุ่งนี้" ที่มีข้อความ = ต้องทำตามข้อความก่อน (เช่น แอมโมเนียสูง: งดอาหาร · เปลี่ยนน้ำ) → นับเป็นงานค้าง */
+export const retestWithTodo = (a: { action: WaterDoT | null; note: string | null }) => a.action === 'RETEST' && !!a.note?.trim();
+
 /** 1250 → "1,250" · 0.250 → "0.25" */
 export function fmtNum(n: number): string {
   return n.toLocaleString('en-US', { maximumFractionDigits: 3 });
@@ -68,7 +82,7 @@ export function adviceLabel(a: {
     const qty = a.amount != null ? ` ${fmtAmount(a.amount)} ${a.unit ?? ''}`.trimEnd() : '';
     return `${what}${qty}${a.note ? ` · ${a.note}` : ''}`;
   }
-  if (a.action === 'RETEST') return `วัดซ้ำพรุ่งนี้${a.note ? ` · ${a.note}` : ''}`;
+  if (a.action === 'RETEST') return a.note ? `${a.note} · วัดซ้ำพรุ่งนี้` : 'วัดซ้ำพรุ่งนี้';
   if (a.action === 'WARN') return a.note || 'จัดการให้ค่ากลับเข้าเกณฑ์';
   return '';
 }

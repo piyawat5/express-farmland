@@ -31,7 +31,7 @@ export const DEFAULT_SHOP: ShopSettings = {
   facebookUrl: null,
   lineOaUrl: null,
   graceDays: 3,
-  trialDays: 30,
+  trialDays: 14,
 };
 
 const SHOP_KEY = 'shop';

@@ -87,7 +87,7 @@ export async function getAttention(user: AuthUser): Promise<AttentionItem[]> {
         level: 'setup',
         menu: 'water',
         target: 'water-record',
-        title: `${sysPrefix(w.noTest.map((x) => x.name), w.systems)}ตั้งเกณฑ์แล้ว วัดค่าน้ำครั้งแรกเลย`,
+        title: `${sysPrefix(w.noTest.map((x) => x.name), w.systems)}มีเกณฑ์ค่าน้ำแล้ว วัดค่าน้ำครั้งแรกเลย`,
         cta: 'บันทึกค่าน้ำ',
         systemIds: w.noTest.map((x) => x.systemId),
       });

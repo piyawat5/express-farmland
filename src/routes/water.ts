@@ -120,6 +120,15 @@ waterRouter.put(
   }),
 );
 
+// "ใช้ค่ามาตรฐาน" — เกณฑ์ + กฎต่ำ/สูง ของ 8 ค่าเริ่มต้นกลับเป็นค่ามาตรฐาน (ค่าที่เพิ่มเอง/ผลวัดเดิมไม่แตะ)
+waterRouter.post(
+  '/params/defaults',
+  validate({ body: z.object({ systemId: z.number().int().positive() }) }),
+  asyncHandler(async (req, res) => {
+    res.json(await water.resetDefaults(req.user!, req.body.systemId));
+  }),
+);
+
 waterRouter.patch(
   '/params/:id',
   validate({

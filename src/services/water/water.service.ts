@@ -2,10 +2,10 @@ import type { Prisma, WaterDo, WaterWhen } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { badRequest } from '../../lib/http';
 import { assertOwned } from '../../lib/scope';
-import { adviceLabel, doseFor, statusOf, type WaterStatus } from '../../lib/water';
+import { adviceLabel, doseFor, retestWithTodo, statusOf, type WaterStatus } from '../../lib/water';
 import type { AuthUser } from '../auth.service';
 import { waterTested } from '../reminders/task.service';
-import { ensureSubstances, ensureWaterParams } from './defaults';
+import { applyWaterDefaults, ensureSubstances, ensureWaterSetup } from './defaults';
 
 // ════════════════════════════════════════════════════════════════════
 //  น้ำ (ข้อ 4.10 / 5.7) — ค่าที่วัด · เกณฑ์ · กฎปรุงน้ำ · ผลวัด → คำแนะนำทันที · "ทำแล้ว"
@@ -20,7 +20,11 @@ type TestRow = { id: number; testedAt: Date; readings: { paramId: number; value:
 type ActionRow = { id: number; testId: number; paramId: number; label: string; at: Date };
 
 async function ownedSystem(user: AuthUser, systemId: number) {
-  return assertOwned(await prisma.crabSystem.findUnique({ where: { id: systemId }, select: { id: true, ownerId: true } }), user, 'ระบบปูนี้');
+  return assertOwned(
+    await prisma.crabSystem.findUnique({ where: { id: systemId }, select: { id: true, ownerId: true, waterLiters: true, waterDefaultsAt: true } }),
+    user,
+    'ระบบปูนี้',
+  );
 }
 
 const shapeRule = (r: RuleRow) => ({
@@ -31,6 +35,8 @@ const shapeRule = (r: RuleRow) => ({
   doseUnit: r.doseUnit,
   effect: num(r.effect),
   note: r.note,
+  /** กฎมาตรฐานที่ระบบตั้งให้ (ใส่สาร: คิดจากปริมาณน้ำ) */
+  auto: r.auto,
 });
 
 const shapeParam = (p: ParamFull) => ({
@@ -125,8 +131,8 @@ function evaluate(params: ParamFull[], tests: TestRow[], actions: ActionRow[], s
   return { lastTest: last ? { id: last.id, testedAt: last.testedAt } : null, latest, advice };
 }
 
-/** ข้อที่ยังต้องทำ — "วัดซ้ำพรุ่งนี้" ไม่นับ (ไปอยู่ที่แจ้งเตือนวัดค่าน้ำแล้ว) */
-export const isPending = (a: Advice) => !a.done && a.action !== 'RETEST';
+/** ข้อที่ยังต้องทำ — "วัดซ้ำพรุ่งนี้" เฉยๆ ไม่นับ (ไปอยู่ที่แจ้งเตือนวัดค่าน้ำแล้ว) · มีข้อความให้ทำก่อน = นับ */
+export const isPending = (a: Advice) => !a.done && (a.action !== 'RETEST' || retestWithTodo(a));
 
 async function substanceMap(ownerId: number) {
   const rows = await prisma.waterSubstance.findMany({ where: { ownerId }, select: { id: true, name: true, active: true }, orderBy: { id: 'asc' } });
@@ -136,8 +142,9 @@ async function substanceMap(ownerId: number) {
 // ── หน้าน้ำ ──────────────────────────────────────────────────────────
 
 export async function getState(user: AuthUser, systemId: number) {
-  await ownedSystem(user, systemId);
-  await Promise.all([ensureWaterParams(user.id, systemId), ensureSubstances(user.id)]);
+  const sys = await ownedSystem(user, systemId);
+  await ensureWaterSetup(sys);
+  await ensureSubstances(user.id);
   const [{ params, tests, actions }, subs] = await Promise.all([loadSystem(systemId), substanceMap(user.id)]);
   return {
     params: params.map(shapeParam),
@@ -148,8 +155,7 @@ export async function getState(user: AuthUser, systemId: number) {
 
 /** แถบสถานะน้ำบนหน้ากล่องปู — โชว์เฉพาะตัวที่หลุด */
 export async function getSummary(user: AuthUser, systemId: number) {
-  await ownedSystem(user, systemId);
-  await ensureWaterParams(user.id, systemId);
+  await ensureWaterSetup(await ownedSystem(user, systemId));
   const { params, tests, actions } = await loadSystem(systemId);
   const ev = evaluate(params, tests, actions, new Map());
   const active = params.filter((p) => p.active);
@@ -171,12 +177,16 @@ export async function getSummary(user: AuthUser, systemId: number) {
  * ลำดับนำทาง: ตั้งเกณฑ์ → วัดครั้งแรก → (หลุดเกณฑ์) ทำตามคำแนะนำ
  */
 export async function waterAttention(ownerId: number) {
-  const systems = await prisma.crabSystem.findMany({ where: { ownerId }, select: { id: true, name: true }, orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] });
+  const systems = await prisma.crabSystem.findMany({
+    where: { ownerId },
+    select: { id: true, name: true, ownerId: true, waterLiters: true, waterDefaultsAt: true },
+    orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+  });
   const missing: { systemId: number; name: string; count: number }[] = [];
   const noTest: { systemId: number; name: string }[] = [];
   const pending: { systemId: number; name: string; count: number }[] = [];
   for (const s of systems) {
-    await ensureWaterParams(ownerId, s.id);
+    await ensureWaterSetup(s);
     const { params, tests, actions } = await loadSystem(s.id);
     const miss = params.filter((p) => p.active && p.min == null && p.max == null).length;
     if (miss) missing.push({ systemId: s.id, name: s.name, count: miss });
@@ -314,6 +324,16 @@ export async function updateParam(user: AuthUser, id: number, input: { name?: st
   });
 }
 
+/**
+ * "ใช้ค่ามาตรฐาน" — เกณฑ์ + หน่วย + กฎต่ำ/สูง ของ 8 ค่าเริ่มต้นกลับเป็นค่ามาตรฐาน (mg/L)
+ * ค่าที่เพิ่มเองไม่แตะ · ผลวัดเดิมไม่แตะ (แต่จะถูกเทียบกับเกณฑ์ใหม่ — หน้าเว็บเตือนก่อนกด)
+ */
+export async function resetDefaults(user: AuthUser, systemId: number) {
+  const sys = await ownedSystem(user, systemId);
+  await prisma.$transaction((tx) => applyWaterDefaults(tx, user.id, systemId, sys.waterLiters), { timeout: 20_000 });
+  return getState(user, systemId);
+}
+
 /** ตั้งเกณฑ์ทีเดียวทุกค่า (ครั้งแรก) — ค่าที่ไม่ได้วัด = active:false */
 export async function saveTargets(user: AuthUser, input: { systemId: number; items: { id: number; min: number | null; max: number | null; unit?: string; active: boolean }[] }) {
   await ownedSystem(user, input.systemId);
@@ -366,9 +386,9 @@ export async function saveRule(
     if (!substanceId) throw badRequest('เลือกสารที่จะใส่');
     if (!input.amount || input.amount <= 0) throw badRequest('ใส่จำนวนที่ใส่ต่อครั้ง');
     if (!input.doseUnit?.trim()) throw badRequest('เลือกหน่วย');
-    data = { action: 'DOSE', substanceId, amount: input.amount, doseUnit: input.doseUnit.trim(), effect: input.effect && input.effect > 0 ? input.effect : null, note: input.note?.trim() || null };
+    data = { action: 'DOSE', substanceId, amount: input.amount, doseUnit: input.doseUnit.trim(), effect: input.effect && input.effect > 0 ? input.effect : null, note: input.note?.trim() || null, auto: false };
   } else {
-    data = { action: input.action, substanceId: null, amount: null, doseUnit: null, effect: null, note: input.note?.trim() || null };
+    data = { action: input.action, substanceId: null, amount: null, doseUnit: null, effect: null, note: input.note?.trim() || null, auto: false };
   }
   await prisma.waterRule.upsert({ where: { paramId_when: { paramId, when } }, update: data, create: { ...data, paramId, when } });
 }
@@ -401,7 +421,8 @@ export async function act(user: AuthUser, input: { testId: number; paramId: numb
   if (!a) throw badRequest('ค่านี้ไม่ได้หลุดเกณฑ์แล้ว (อาจมีผลวัดใหม่กว่า)');
   if (a.done) throw badRequest('บันทึกไว้แล้ว');
   const amount = a.action === 'DOSE' && input.amount && input.amount > 0 ? input.amount : a.amount;
-  const label = a.action ? adviceLabel({ ...a, amount }) : 'รับทราบแล้ว';
+  // วัดซ้ำ + ข้อความ: จดสิ่งที่ทำ (ข้อความ) ไม่ใช่ "… · วัดซ้ำพรุ่งนี้"
+  const label = a.action === 'RETEST' && a.note ? a.note : a.action ? adviceLabel({ ...a, amount }) : 'รับทราบแล้ว';
   await prisma.waterAction.create({
     data: {
       ownerId: user.id,

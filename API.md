@@ -87,7 +87,7 @@ key ที่มีตอนนี้: `bug_reply` (P8 · `community`, `communit
 | POST | `/admin/slips/:id/reject` | `{ reason }` (บังคับ — ลูกค้าเห็น) |
 | GET/POST | `/admin/plans` | `{ code, name, description?, priceTHB, durationDays?(null=ซื้อขาด), active?, sortOrder? }` |
 | PATCH/DELETE | `/admin/plans/:id` | ลบได้เฉพาะแพ็กเกจที่ยังไม่มีคนใช้ (ที่ใช้แล้วให้ `active:false`) |
-| GET/PUT | `/admin/settings` | ตั้งค่าร้าน · `promptPayId` = เบอร์ 10 หลัก หรือเลขบัตร 13 หลัก · ลิงก์ใส่ `''` = ลบ · `trialDays` 0–90 (ค่าเริ่มต้น 30 · 0 = ปิดทดลองใช้ฟรี) |
+| GET/PUT | `/admin/settings` | ตั้งค่าร้าน · `promptPayId` = เบอร์ 10 หลัก หรือเลขบัตร 13 หลัก · ลิงก์ใส่ `''` = ลบ · `trialDays` 0–90 (ค่าเริ่มต้น 14 · 0 = ปิดทดลองใช้ฟรี) |
 | GET | `/admin/bugs?status=OPEN\|RECEIVED\|FIXING\|FIXED\|NEED_INFO&unread=1&skip&take` | (P8) `{ total, counts{สถานะ: n}, unread, items: [BugRow + user{id,name,email}] }` · ยังไม่อ่านขึ้นก่อน · `OPEN` = ยังไม่แก้ |
 | GET | `/admin/bugs/:id` | `BugDetail + user` · เปิดอ่าน = `adminUnread:false` |
 | POST | `/admin/bugs/:id/reply` | `{ body?, photos?, status? }` ต้องมีอย่างน้อย 1 อย่าง (ข้อความว่าง+สถานะเดิม = 400) → `BugDetail` · ผู้ใช้ได้ ⚠ `bug_reply` |
@@ -103,9 +103,9 @@ key ที่มีตอนนี้: `bug_reply` (P8 · `community`, `communit
 ### ระบบปู
 | Method | Path | หมายเหตุ |
 |---|---|---|
-| GET | `/systems` | `[{ id, name, layout, rows, cols, sortOrder, aliveCrabs }]` |
-| POST | `/systems` | `{ name, layout 'BASKET'\|'CONDO_SINGLE'\|'CONDO_DOUBLE', rows(1–30), cols(1–60) }` → สร้างกล่องให้ครบ (หน้า-หลัง = 2 ด้าน) รหัส `A1` (A = ชั้นบนสุด) · **หน้า-หลัง: ด้านหลังต่อตัวอักษรจากด้านหน้า** (4 ชั้น: หน้า A-D หลัง E-H) รหัสไม่ซ้ำทั้งระบบ · ชื่อซ้ำกับระบบอื่นของตัวเอง = 400 (ล็อกแถวผู้ใช้ กดสร้างพร้อมกันได้ระบบเดียว) |
-| PATCH | `/systems/:id` | `{ name?, rows?, cols? }` · ย่อผังได้เฉพาะเมื่อกล่องที่หายไม่มีปู (400 บอกรหัสกล่อง) · หน้า-หลังเปลี่ยนจำนวนชั้น = รหัสด้านหลังเลื่อนตาม (ปูที่ชื่อยังเป็นรหัสเดิมเปลี่ยนชื่อตาม) · ชื่อซ้ำ = 400 |
+| GET | `/systems` | `[{ id, name, layout, rows, cols, sortOrder, waterLiters(ลิตร \| null), aliveCrabs }]` |
+| POST | `/systems` | `{ name, layout 'BASKET'\|'CONDO_SINGLE'\|'CONDO_DOUBLE', rows(1–30), cols(1–60), waterLiters?(10–100,000 ลิตร · ใช้คิดจำนวนสารปรุงน้ำ) }` → สร้างกล่องให้ครบ + **ค่าน้ำมาตรฐาน** (ดูหัวข้อน้ำ) (หน้า-หลัง = 2 ด้าน) รหัส `A1` (A = ชั้นบนสุด) · **หน้า-หลัง: ด้านหลังต่อตัวอักษรจากด้านหน้า** (4 ชั้น: หน้า A-D หลัง E-H) รหัสไม่ซ้ำทั้งระบบ · ชื่อซ้ำกับระบบอื่นของตัวเอง = 400 (ล็อกแถวผู้ใช้ กดสร้างพร้อมกันได้ระบบเดียว) |
+| PATCH | `/systems/:id` | `{ name?, rows?, cols?, waterLiters?(null = ไม่รู้) }` · เปลี่ยนลิตร = `effect` ของกฎใส่สารมาตรฐาน (`auto`) คิดใหม่ · ย่อผังได้เฉพาะเมื่อกล่องที่หายไม่มีปู (400 บอกรหัสกล่อง) · หน้า-หลังเปลี่ยนจำนวนชั้น = รหัสด้านหลังเลื่อนตาม (ปูที่ชื่อยังเป็นรหัสเดิมเปลี่ยนชื่อตาม) · ชื่อซ้ำ = 400 |
 | DELETE | `/systems/:id` | ได้เฉพาะระบบที่ไม่เคยมีปู |
 | GET | `/systems/:id/grid` | `{ system, checkEveryDays(รอบเช็คปูจากแจ้งเตือน · null = ปิดเรื่องนี้ ไม่ขึ้น ⚠), boxes:[{id,side,row,col,code}], crabs:[{id,boxId,name,type,sex,grade,cableTieColor,lastWeightG,lastPct,lastPhotoUrl,lastCheckedAt, lot:{id,receivedAt,costMissing}, sale:{id,no,customer} \| null(P6 ใบจองที่ถือปูตัวนี้ → ป้าย 🔖)}] }` — ปูที่ยังเลี้ยงอยู่เท่านั้น |
 
@@ -213,13 +213,13 @@ Rule = { id, systemId, kind, defaultKey, locked, title, icon, priority, repeat(+
 
 ## น้ำ (P5) — `/water` · ต้องมีสิทธิ์ใช้งาน · ของคนอื่น = 404
 
-ค่าที่วัด + เกณฑ์ (ต่อระบบ · ค่าเริ่มต้น 8 ค่า `PH ALK MG CA SAL NH3 NO2 K` สร้างตอนสร้างระบบ ยังไม่มีเกณฑ์) · กฎปรุงน้ำ (ต่อค่า: `LOW`/`HIGH` อย่างละ 1) · สาร (ต่อเจ้าของ แค่ชื่อ · เริ่มต้น 5 อย่าง) · ผลวัด (วัดไม่ครบก็ได้)
-**คำแนะนำ** คิดจาก "ค่าล่าสุดที่รู้" ของแต่ละค่า (ผลวัดครั้งล่าสุดไม่ได้วัด = ใช้ค่าเดิม `stale`) · กฎ `DOSE`: จำนวน = ระยะถึงเป้า ÷ (`effect` ÷ `amount`) — ต่ำ → ดันถึงสูงสุด · สูง → ลดถึงต่ำสุด · ไม่มี `effect` = ใส่เท่า `amount` · ปัด ≥10 = จำนวนเต็ม / น้อยกว่า = ทีละครึ่ง
+ค่าที่วัด + เกณฑ์ (ต่อระบบ · ค่าเริ่มต้น 8 ค่า `PH ALK MG CA SAL NH3 NO2 K` สร้างตอนสร้างระบบ **พร้อมค่ามาตรฐาน** (2026-11-28) หน่วย mg/L: pH 7.8–8.2 · อัลคาไลน์ 170–240 · Mg 1,000–1,250 · Ca 320–440 · ความเค็ม 20–25 ppt · แอมโมเนีย ≤0.25 · ไนไตรท์ ≤1 · K 220–300 + กฎต่ำ/สูงทุกค่า (`auto:true` · ใส่สาร: `effect` = ความแรงของสาร ÷ `waterLiters` ไม่รู้ลิตร = null) · ระบบเก่าที่ยังไม่ได้ตั้งอะไรเลย = ใส่ให้ตอนเปิดหน้าน้ำครั้งแรก (`CrabSystem.waterDefaultsAt`) · ตั้งเองไว้แล้วไม่แตะ) · กฎปรุงน้ำ (ต่อค่า: `LOW`/`HIGH` อย่างละ 1) · สาร (ต่อเจ้าของ แค่ชื่อ · เริ่มต้น 5 อย่าง) · ผลวัด (วัดไม่ครบก็ได้)
+**คำแนะนำ** คิดจาก "ค่าล่าสุดที่รู้" ของแต่ละค่า (ผลวัดครั้งล่าสุดไม่ได้วัด = ใช้ค่าเดิม `stale`) · กฎ `DOSE`: จำนวน = ระยะถึงเป้า ÷ (`effect` ÷ `amount`) — ต่ำ → ดันถึงสูงสุด · สูง → ลดถึงต่ำสุด · ไม่มี `effect` = ใส่เท่า `amount` · ปัด ≥10 = จำนวนเต็ม / น้อยกว่า = ทีละครึ่ง · `RETEST` ที่มี `note` = ต้องทำตามข้อความก่อน (นับเป็นงานค้าง มีปุ่มทำแล้ว · label = "ข้อความ · วัดซ้ำพรุ่งนี้")
 
 | Method | Path | หมายเหตุ |
 |---|---|---|
-| GET | `/water?systemId` | `WaterState = { params:[{ id, key, name, unit, color, min, max, active, sortOrder, rules:[{ when, action, substanceId, amount, doseUnit, effect, note }] }], substances:[{id,name}], lastTest:{id,testedAt} \| null, latest:[{ paramId, value, testedAt, testId, stale, status 'LOW'\|'HIGH'\|'OK'\|'NA' }], advice:[{ paramId, testId, when, action 'DOSE'\|'WARN'\|'RETEST'\|null(ยังไม่ตั้งกฎ), substanceId, substanceName, amount, unit, note, label, done:{id,label,at} \| null }] }` |
-| GET | `/water/summary?systemId` | แถบหน้ากล่องปู `{ params(จำนวนที่วัด), missingTargets, testedAt \| null, off:[{paramId,key,name,status}], pending(ข้อที่ยังไม่ทำ · ไม่นับวัดซ้ำ) }` |
+| GET | `/water?systemId` | `WaterState = { params:[{ id, key, name, unit, color, min, max, active, sortOrder, rules:[{ when, action, substanceId, amount, doseUnit, effect, note, auto }] }], substances:[{id,name}], lastTest:{id,testedAt} \| null, latest:[{ paramId, value, testedAt, testId, stale, status 'LOW'\|'HIGH'\|'OK'\|'NA' }], advice:[{ paramId, testId, when, action 'DOSE'\|'WARN'\|'RETEST'\|null(ยังไม่ตั้งกฎ), substanceId, substanceName, amount, unit, note, label, done:{id,label,at} \| null }] }` |
+| GET | `/water/summary?systemId` | แถบหน้ากล่องปู `{ params(จำนวนที่วัด), missingTargets, testedAt \| null, off:[{paramId,key,name,status}], pending(ข้อที่ยังไม่ทำ · ไม่นับวัดซ้ำเฉยๆ) }` |
 | GET | `/water/tests?systemId&take(≤60, 20)&before(ISO)` | ใหม่ก่อน `[{ id, testedAt, note, readings:[{paramId,value}], actions:[{id,paramId,label,at}] }]` |
 | POST | `/water/tests` | `{ systemId, testedAt?(ISO ไม่ส่ง = ตอนนี้ · อนาคต/เกิน 1 ปี = 400), note?, values:[{paramId,value}] ≥1 }` → 201 `WaterState & { testId }` · **งาน "วัดค่าน้ำ" ของระบบปิดเอง** (AUTO · รอบถัดไปนับจากเวลาที่วัด · ย้อนหลังเก่ากว่าครั้งล่าสุด = ไม่แตะ) · มีคำแนะนำ `RETEST` = แจ้งเตือนรอบถัดไปเป็นพรุ่งนี้ |
 | PATCH | `/water/tests/:id` | `{ testedAt?, note?, values?:[{paramId, value \| null(ลบค่านั้น)}] }` → 204 · ไม่เหลือค่าเลย = 400 |
@@ -227,7 +227,8 @@ Rule = { id, systemId, kind, defaultKey, locked, title, icon, priority, repeat(+
 | POST | `/water/params` | `{ systemId, name, unit?, color '#rrggbb', min?, max? }` → 201 `{ id }` · ชื่อซ้ำ = 400 (ที่ซ่อนไว้ = เอากลับมา) |
 | PATCH | `/water/params/:id` | `{ name?, unit?, color?, min?, max?, active? }` → 204 · `active:false` = ไม่ได้วัดค่านี้ (ซ่อน · ประวัติยังอยู่) · min > max = 400 |
 | PUT | `/water/params/targets` | ตั้งทีเดียวทุกค่า `{ systemId, items:[{ id, min, max, unit?, active }] }` → `WaterState` |
-| PUT | `/water/params/:id/rules/:when` | `when = LOW \| HIGH` · `{ action, substanceId? \| substanceName?(สารใหม่), amount?, doseUnit?, effect?, note? }` → 204 · `DOSE` ต้องมีสาร + amount + doseUnit |
+| POST | `/water/params/defaults` | **ใช้ค่ามาตรฐาน** `{ systemId }` → `WaterState` · 8 ค่าเริ่มต้น: เกณฑ์ + หน่วย + กฎต่ำ/สูง กลับเป็นค่ามาตรฐาน (เปิดค่าที่ซ่อนกลับมา) · ค่าที่เพิ่มเอง/ผลวัดเดิมไม่แตะ |
+| PUT | `/water/params/:id/rules/:when` | `when = LOW \| HIGH` · `{ action, substanceId? \| substanceName?(สารใหม่), amount?, doseUnit?, effect?, note? }` → 204 · `DOSE` ต้องมีสาร + amount + doseUnit · แก้แล้ว `auto` = false (เปลี่ยนลิตรไม่คิดใหม่ให้) |
 | DELETE | `/water/params/:id/rules/:when` | 204 |
 | POST | `/water/substances` | `{ name }` → 201 `{ id }` (มีอยู่แล้ว/เคยลบ = ตัวเดิม) · PATCH `/water/substances/:id` `{ name?, active? }` |
 | POST | `/water/actions` | "ใส่แล้ว ✓" `{ testId, paramId, amount?(ใส่จริง) }` → 204 · เก็บ `label` ไว้ (เช่น "ใส่แมกนีเซียม 4 ช้อนแกง") · ไม่ได้หลุดแล้ว/กดซ้ำ = 400 · ไม่มีกฎ = "รับทราบแล้ว" |

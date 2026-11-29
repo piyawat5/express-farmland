@@ -250,6 +250,10 @@ model CrabSystem {
   sortOrder   Int          @default(0)
   /// หมู่บ้านฟาร์ม (P9): true = เพื่อนบ้านทุกคนเดินเข้าชมได้โดยไม่ต้องขอ
   villageOpen Boolean      @default(false)
+  /// ปริมาณน้ำทั้งระบบ (ลิตร · กล่อง + ถังกรอง) — ใช้คำนวณจำนวนสารในกฎปรุงน้ำมาตรฐาน · null = ยังไม่ได้ใส่
+  waterLiters Int?
+  /// ตรวจ/ใส่ค่าน้ำมาตรฐานแล้วเมื่อไร — null = ระบบเก่าที่ยังไม่เคยตรวจ (เปิดหน้าน้ำครั้งแรก: ถ้ายังไม่ได้ตั้งอะไรเลย ใส่ค่ามาตรฐานให้)
+  waterDefaultsAt DateTime?
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
@@ -782,6 +786,8 @@ model WaterRule {
   effect      Decimal?        @db.Decimal(10, 3)
   /// ข้อความเพิ่ม เช่น "เปลี่ยนน้ำ 30%" / "วัดอัลคาไลน์ต่อ"
   note        String?         @db.VarChar(200)
+  /// true = กฎมาตรฐานที่ระบบตั้งให้ (ใส่สาร: "ค่าจะขึ้น" คำนวณจากปริมาณน้ำ เปลี่ยนลิตรแล้วคิดใหม่ให้) · ผู้ใช้แก้กฎ = false
+  auto        Boolean         @default(false)
   updatedAt   DateTime        @updatedAt
 
   @@unique([paramId, when])
@@ -795,7 +801,7 @@ enum WaterWhen {
 enum WaterDo {
   DOSE // ใส่สาร (คำนวณจำนวนให้)
   WARN // แค่เตือน (+ข้อความ)
-  RETEST // วัดซ้ำพรุ่งนี้ (ดึงแจ้งเตือน "วัดค่าน้ำ" มาเป็นพรุ่งนี้)
+  RETEST // วัดซ้ำพรุ่งนี้ (ดึงแจ้งเตือน "วัดค่าน้ำ" มาเป็นพรุ่งนี้) · มี note = ต้องทำตาม note ก่อน (นับเป็นงานค้าง ⚠ มีปุ่ม "ทำแล้ว")
 }
 
 /// ผลวัดน้ำ 1 ครั้ง (วัดไม่ครบทุกค่าก็ได้)

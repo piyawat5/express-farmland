@@ -37,6 +37,7 @@ systemRouter.post(
       layout: z.enum(['BASKET', 'CONDO_SINGLE', 'CONDO_DOUBLE']),
       rows: z.number().int().min(1).max(systems.MAX_ROWS),
       cols: z.number().int().min(1).max(systems.MAX_COLS),
+      waterLiters: systems.waterLiters.nullable().optional(),
     }),
   }),
   asyncHandler(async (req, res) => {
@@ -52,6 +53,7 @@ systemRouter.patch(
       name: z.string().trim().min(1).max(60).optional(),
       rows: z.number().int().min(1).max(systems.MAX_ROWS).optional(),
       cols: z.number().int().min(1).max(systems.MAX_COLS).optional(),
+      waterLiters: systems.waterLiters.nullable().optional(),
     }),
   }),
   asyncHandler(async (req, res) => {
