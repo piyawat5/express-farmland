@@ -22,6 +22,12 @@ const optText = (max = 500) => z.string().trim().max(max).nullable().optional();
 // ── ระบบปู ────────────────────────────────────────────────────────────
 export const systemRouter = Router();
 
+/** จำนวนกล่องแต่ละชั้น (ชั้น A ก่อน) เช่น [9,8,8] — ชั้นไม่เท่ากัน */
+const rowCols = z
+  .array(z.number().int().min(1, 'ชั้นละอย่างน้อย 1 กล่อง').max(systems.MAX_COLS, `ชั้นละไม่เกิน ${systems.MAX_COLS} กล่อง`))
+  .min(1)
+  .max(systems.MAX_ROWS, `ไม่เกิน ${systems.MAX_ROWS} ชั้น`);
+
 systemRouter.get(
   '/',
   asyncHandler(async (req, res) => {
@@ -37,6 +43,7 @@ systemRouter.post(
       layout: z.enum(['BASKET', 'CONDO_SINGLE', 'CONDO_DOUBLE']),
       rows: z.number().int().min(1).max(systems.MAX_ROWS),
       cols: z.number().int().min(1).max(systems.MAX_COLS),
+      rowCols: rowCols.nullable().optional(),
       waterLiters: systems.waterLiters.nullable().optional(),
     }),
   }),
@@ -53,6 +60,7 @@ systemRouter.patch(
       name: z.string().trim().min(1).max(60).optional(),
       rows: z.number().int().min(1).max(systems.MAX_ROWS).optional(),
       cols: z.number().int().min(1).max(systems.MAX_COLS).optional(),
+      rowCols: rowCols.nullable().optional(),
       waterLiters: systems.waterLiters.nullable().optional(),
     }),
   }),

@@ -43,16 +43,48 @@ export const sideBoxCode = (side: BoxSide, rows: number, row: number, col: numbe
 
 const sidesOf = (layout: SystemLayout): BoxSide[] => (layout === 'CONDO_DOUBLE' ? ['FRONT', 'BACK'] : ['FRONT']);
 
+// ── ขนาดผัง: ทุกชั้นเท่ากัน (rows × cols) หรือแต่ละชั้นไม่เท่ากัน (rowCols เช่น [9,8,8]) ──
+// ลูกค้าขอ 2026-12-02: ชั้นบน 9 กล่อง ชั้นสอง 8 ชั้นสาม 8 · กล่องที่ขาดอยู่ด้านขวาของชั้น (ผังเว้นช่องว่างให้เอง)
+// หน้า-หลัง: ด้านหลังใช้จำนวนต่อชั้นชุดเดียวกับด้านหน้า (ผู้ใช้เลือกแบบง่าย)
+export type Shape = { rows: number; cols: number; rowCols: number[] | null };
+
+/** ค่าใน DB (Json) → number[] | null */
+export function parseRowCols(v: Prisma.JsonValue | null | undefined): number[] | null {
+  return Array.isArray(v) && v.length > 0 && v.every((n) => typeof n === 'number') ? (v as number[]) : null;
+}
+
+/** จำนวนกล่องในชั้นนั้น */
+export const colsOfRow = (s: Shape, row: number) => s.rowCols?.[row] ?? s.cols;
+
+/** ตรวจขนาด + ทำให้เป็นรูปเดียวกันเสมอ: มี rowCols = rows/cols มาจาก rowCols (cols = ชั้นที่ยาวสุด) · ทุกชั้นเท่ากัน = rowCols null */
+function normShape(rows: number, cols: number, rowCols: number[] | null | undefined): Shape {
+  if (rowCols?.length) {
+    if (rowCols.length > MAX_ROWS) throw badRequest(`จำนวนชั้นต้องอยู่ระหว่าง 1-${MAX_ROWS}`);
+    if (rowCols.some((n) => !Number.isInteger(n) || n < 1 || n > MAX_COLS)) throw badRequest(`จำนวนกล่องแต่ละชั้นต้องอยู่ระหว่าง 1-${MAX_COLS}`);
+    const max = Math.max(...rowCols);
+    return { rows: rowCols.length, cols: max, rowCols: rowCols.every((n) => n === max) ? null : [...rowCols] };
+  }
+  assertSize(rows, cols);
+  return { rows, cols, rowCols: null };
+}
+
+/** จำนวนกล่องทีละชั้น (ไว้เทียบว่าผังเปลี่ยนไหม) */
+const perRow = (s: Shape) => Array.from({ length: s.rows }, (_, r) => colsOfRow(s, r)).join(',');
+
 const SYSTEM_SELECT = {
   id: true,
   name: true,
   layout: true,
   rows: true,
   cols: true,
+  rowCols: true,
   sortOrder: true,
   waterLiters: true,
   createdAt: true,
 } satisfies Prisma.CrabSystemSelect;
+
+type SystemRow = Prisma.CrabSystemGetPayload<{ select: typeof SYSTEM_SELECT }>;
+const shapeSystem = <T extends SystemRow>(s: T) => ({ ...s, rowCols: parseRowCols(s.rowCols) });
 
 export async function listSystems(user: AuthUser) {
   const systems = await prisma.crabSystem.findMany({
@@ -67,7 +99,7 @@ export async function listSystems(user: AuthUser) {
     _count: { _all: true },
   });
   const byId = new Map(counts.map((c) => [c.systemId, c._count._all]));
-  return systems.map((s) => ({ ...s, aliveCrabs: byId.get(s.id) ?? 0 }));
+  return systems.map((s) => ({ ...shapeSystem(s), aliveCrabs: byId.get(s.id) ?? 0 }));
 }
 
 function assertSize(rows: number, cols: number) {
@@ -75,12 +107,12 @@ function assertSize(rows: number, cols: number) {
   if (cols < 1 || cols > MAX_COLS) throw badRequest(`จำนวนช่องต้องอยู่ระหว่าง 1-${MAX_COLS}`);
 }
 
-/** กล่องที่ผังขนาดนี้ต้องมี (ทุกด้าน) */
-function wantedBoxes(layout: SystemLayout, rows: number, cols: number) {
+/** กล่องที่ผังขนาดนี้ต้องมี (ทุกด้าน · ชั้นไม่เท่ากัน = ชั้นนั้นมีกล่องตั้งแต่ซ้ายสุดเท่าจำนวนของชั้น) */
+function wantedBoxes(layout: SystemLayout, shape: Shape) {
   const out: { side: BoxSide; row: number; col: number; code: string }[] = [];
   for (const side of sidesOf(layout)) {
-    for (let row = 0; row < rows; row++) {
-      for (let col = 0; col < cols; col++) out.push({ side, row, col, code: sideBoxCode(side, rows, row, col) });
+    for (let row = 0; row < shape.rows; row++) {
+      for (let col = 0; col < colsOfRow(shape, row); col++) out.push({ side, row, col, code: sideBoxCode(side, shape.rows, row, col) });
     }
   }
   return out;
@@ -92,8 +124,11 @@ async function assertNameFree(db: Prisma.TransactionClient, ownerId: number, nam
   if (dup) throw badRequest(`มีระบบชื่อ "${name}" แล้ว ตั้งชื่ออื่น`);
 }
 
-export async function createSystem(user: AuthUser, input: { name: string; layout: SystemLayout; rows: number; cols: number; waterLiters?: number | null }) {
-  assertSize(input.rows, input.cols);
+export async function createSystem(
+  user: AuthUser,
+  input: { name: string; layout: SystemLayout; rows: number; cols: number; rowCols?: number[] | null; waterLiters?: number | null },
+) {
+  const shape = normShape(input.rows, input.cols, input.rowCols);
   const name = input.name.trim();
   return prisma.$transaction(async (tx) => {
     // ล็อกแถวผู้ใช้ก่อน → 2 คำขอสร้างพร้อมกันเข้าคิว ตัวที่ 2 เห็นชื่อซ้ำแล้วถูกปฏิเสธ (เช็คก่อน transaction = ผ่านทั้งคู่)
@@ -101,31 +136,50 @@ export async function createSystem(user: AuthUser, input: { name: string; layout
     await assertNameFree(tx, user.id, name);
     const count = await tx.crabSystem.count({ where: { ownerId: user.id } });
     const system = await tx.crabSystem.create({
-      data: { ownerId: user.id, name, layout: input.layout, rows: input.rows, cols: input.cols, sortOrder: count + 1, waterLiters: input.waterLiters ?? null },
+      data: {
+        ownerId: user.id,
+        name,
+        layout: input.layout,
+        rows: shape.rows,
+        cols: shape.cols,
+        rowCols: shape.rowCols ?? Prisma.DbNull,
+        sortOrder: count + 1,
+        waterLiters: input.waterLiters ?? null,
+      },
       select: SYSTEM_SELECT,
     });
     await tx.crabBox.createMany({
-      data: wantedBoxes(input.layout, input.rows, input.cols).map((b) => ({ ...b, systemId: system.id })),
+      data: wantedBoxes(input.layout, shape).map((b) => ({ ...b, systemId: system.id })),
     });
     // แจ้งเตือนเริ่มต้น 6 เรื่อง (ข้อ 4.4.4)
     await tx.reminderRule.createMany({ data: defaultRulesData(user.id, system.id, new Date()) });
     // ค่าน้ำ 8 ค่า + เกณฑ์ + กฎต่ำ/สูง ตามค่ามาตรฐาน (ลูกค้าขอ 2026-11-28) — จำนวนสารคิดจากปริมาณน้ำ
     await applyWaterDefaults(tx, user.id, system.id, input.waterLiters ?? null);
-    return { ...system, aliveCrabs: 0 };
+    return { ...shapeSystem(system), aliveCrabs: 0 };
   }, TX_OPTS);
 }
 
-export async function updateSystem(user: AuthUser, id: number, input: { name?: string; rows?: number; cols?: number; waterLiters?: number | null }) {
+/**
+ * rowCols: ส่ง array = ตั้งจำนวนทีละชั้น (rows/cols คิดจาก array) · null = ทุกชั้นเท่ากัน (rows × cols)
+ * ไม่ส่ง (หน้าเว็บเก่า) = rows/cols เท่าเดิม → คงผังเดิม (รวมชั้นไม่เท่ากัน) · เปลี่ยน rows/cols = ทุกชั้นเท่ากัน
+ */
+export async function updateSystem(
+  user: AuthUser,
+  id: number,
+  input: { name?: string; rows?: number; cols?: number; rowCols?: number[] | null; waterLiters?: number | null },
+) {
   const system = assertOwned(await prisma.crabSystem.findUnique({ where: { id } }), user, 'ระบบปูนี้');
-  const rows = input.rows ?? system.rows;
-  const cols = input.cols ?? system.cols;
-  assertSize(rows, cols);
+  const old: Shape = { rows: system.rows, cols: system.cols, rowCols: parseRowCols(system.rowCols) };
+  const rows = input.rows ?? old.rows;
+  const cols = input.cols ?? old.cols;
+  const shape =
+    input.rowCols !== undefined ? normShape(rows, cols, input.rowCols) : rows === old.rows && cols === old.cols ? old : normShape(rows, cols, null);
   if (input.name?.trim() && input.name.trim() !== system.name) await assertNameFree(prisma, user.id, input.name.trim(), id);
 
   return prisma.$transaction(async (tx) => {
-    if (rows !== system.rows || cols !== system.cols) {
+    if (perRow(shape) !== perRow(old)) {
       const all = await tx.crabBox.findMany({ where: { systemId: id } });
-      const inRange = (b: { row: number; col: number }) => b.row < rows && b.col < cols;
+      const inRange = (b: { row: number; col: number }) => b.row < shape.rows && b.col < colsOfRow(shape, b.row);
 
       // ย่อผัง: กล่องที่จะหายต้องไม่มีปูที่ยังเลี้ยงอยู่
       const leaving = all.filter((b) => b.active && !inRange(b));
@@ -146,16 +200,16 @@ export async function updateSystem(user: AuthUser, id: number, input: { name?: s
       const existing = new Map(all.map((b) => [key(b), b]));
       const reopen: number[] = [];
       const create: Prisma.CrabBoxCreateManyInput[] = [];
-      for (const w of wantedBoxes(system.layout, rows, cols)) {
-        const old = existing.get(key(w));
-        if (!old) create.push({ ...w, systemId: id });
-        else if (!old.active) reopen.push(old.id);
+      for (const w of wantedBoxes(system.layout, shape)) {
+        const prev = existing.get(key(w));
+        if (!prev) create.push({ ...w, systemId: id });
+        else if (!prev.active) reopen.push(prev.id);
       }
       if (reopen.length) await tx.crabBox.updateMany({ where: { id: { in: reopen } }, data: { active: true } });
 
       // คอนโดหน้า-หลัง เปลี่ยนจำนวนชั้น → ตัวอักษรด้านหลังเลื่อนตาม (หน้า A–D หลัง E–H → หน้า A–E หลัง F–J)
       // 2 จังหวะ: ใส่รหัสชั่วคราวก่อน ไม่งั้นชน unique (systemId, side, code) ระหว่างเลื่อน
-      if (system.layout === 'CONDO_DOUBLE' && rows !== system.rows) {
+      if (system.layout === 'CONDO_DOUBLE' && shape.rows !== old.rows) {
         const back = all.filter((b) => b.side === 'BACK');
         if (back.length) {
           // ปูที่ชื่อยังเป็นรหัสกล่องเดิม (ค่าเริ่มต้น) → เปลี่ยนชื่อตามรหัสใหม่ด้วย · ตั้งชื่อเองแล้วไม่แตะ
@@ -163,10 +217,10 @@ export async function updateSystem(user: AuthUser, id: number, input: { name?: s
           const named = await tx.crab.findMany({ where: { boxId: { in: back.map((b) => b.id) }, deletedAt: null }, select: { id: true, boxId: true, name: true } });
           for (const c of named) {
             const b = back.find((x) => x.id === c.boxId)!;
-            if (c.name === oldCode.get(b.id)) await tx.crab.update({ where: { id: c.id }, data: { name: sideBoxCode('BACK', rows, b.row, b.col) } });
+            if (c.name === oldCode.get(b.id)) await tx.crab.update({ where: { id: c.id }, data: { name: sideBoxCode('BACK', shape.rows, b.row, b.col) } });
           }
           await tx.$executeRaw`UPDATE \`CrabBox\` SET \`code\` = CONCAT('~', \`id\`) WHERE \`systemId\` = ${id} AND \`side\` = 'BACK'`;
-          const cases = back.map((b) => Prisma.sql`WHEN ${b.id} THEN ${sideBoxCode('BACK', rows, b.row, b.col)}`);
+          const cases = back.map((b) => Prisma.sql`WHEN ${b.id} THEN ${sideBoxCode('BACK', shape.rows, b.row, b.col)}`);
           await tx.$executeRaw`UPDATE \`CrabBox\` SET \`code\` = CASE \`id\` ${Prisma.join(cases, ' ')} END WHERE \`systemId\` = ${id} AND \`side\` = 'BACK'`;
         }
         // กล่องใหม่ด้านหลังที่จะสร้าง ใช้รหัสตามจำนวนชั้นใหม่อยู่แล้ว (wantedBoxes)
@@ -175,11 +229,18 @@ export async function updateSystem(user: AuthUser, id: number, input: { name?: s
     }
     // ปริมาณน้ำเปลี่ยน → "ค่าจะขึ้น" ของกฎใส่สารมาตรฐานคิดใหม่ (กฎที่แก้เองแล้วไม่แตะ)
     if (input.waterLiters !== undefined && input.waterLiters !== system.waterLiters) await recalcAutoDoses(tx, id, input.waterLiters);
-    return tx.crabSystem.update({
+    const updated = await tx.crabSystem.update({
       where: { id },
-      data: { name: input.name?.trim() || undefined, rows, cols, ...(input.waterLiters !== undefined ? { waterLiters: input.waterLiters } : {}) },
+      data: {
+        name: input.name?.trim() || undefined,
+        rows: shape.rows,
+        cols: shape.cols,
+        rowCols: shape.rowCols ?? Prisma.DbNull,
+        ...(input.waterLiters !== undefined ? { waterLiters: input.waterLiters } : {}),
+      },
       select: SYSTEM_SELECT,
     });
+    return shapeSystem(updated);
   }, TX_OPTS);
 }
 
@@ -228,7 +289,7 @@ export async function getSystemGrid(user: AuthUser, id: number) {
   ]);
   const { ownerId: _o, ...sys } = system;
   return {
-    system: sys,
+    system: shapeSystem(sys),
     /** รอบเช็คเนื้อ/ไข่ (วัน) จากแจ้งเตือน "เช็คเนื้อ/ไข่ปู" — null = ปิดเรื่องนี้ไว้ (ไม่ขึ้น ⚠ ถึงรอบ) */
     checkEveryDays: checkDays,
     boxes,
