@@ -6,6 +6,7 @@ import { idParam } from '../lib/validation';
 import { validate } from '../middleware/validate';
 import * as subs from '../services/subscription.service';
 import { getShopSettings, updateShopSettings } from '../services/settings.service';
+import { FEATURE_KEYS, listFeatures, updateFeatureModes, type FeatureKey } from '../services/features.service';
 import * as ideas from '../services/community/idea.service';
 import * as bugs from '../services/community/bug.service';
 import * as news from '../services/community/announcement.service';
@@ -207,6 +208,28 @@ router.put(
   }),
   asyncHandler(async (req, res) => {
     res.json(await updateShopSettings(req.body));
+  }),
+);
+
+// ── สวิตช์ของใหม่ (L2 · ปิด / แอดมินก่อน / ทุกคน) ─────────────────────
+
+router.get(
+  '/features',
+  asyncHandler(async (_req, res) => {
+    res.json(await listFeatures());
+  }),
+);
+
+const featureMode = z.enum(['off', 'admin', 'all']);
+router.put(
+  '/features',
+  validate({
+    body: z
+      .object(Object.fromEntries(FEATURE_KEYS.map((k) => [k, featureMode.optional()])) as Record<FeatureKey, z.ZodOptional<typeof featureMode>>)
+      .strict(),
+  }),
+  asyncHandler(async (req, res) => {
+    res.json(await updateFeatureModes(req.body));
   }),
 );
 

@@ -15,22 +15,38 @@ import { effectFor } from '../../lib/water';
 //  - สีขวดตามน้ำยาทดสอบจริง (ผู้ใช้กำหนดตอน v1): pH น้ำเงิน · อัลคาไลน์ เทา · Mg/Ca ม่วง · K ขาว · แอมโมเนีย เขียว · ไนไตรท์ แดง
 // ════════════════════════════════════════════════════════════════════
 
-export const DEFAULT_WATER_PARAMS = [
-  { key: 'PH', name: 'pH', unit: '', color: '#1976d2', min: 7.8, max: 8.2 },
-  { key: 'ALK', name: 'อัลคาไลน์', unit: 'mg/L', color: '#6b7280', min: 170, max: 240 },
-  { key: 'MG', name: 'แมกนีเซียม', unit: 'mg/L', color: '#8b5cf6', min: 1000, max: 1250 },
-  { key: 'CA', name: 'แคลเซียม', unit: 'mg/L', color: '#6d28d9', min: 320, max: 440 },
-  { key: 'SAL', name: 'ความเค็ม', unit: 'ppt', color: '#0891b2', min: 20, max: 25 },
-  { key: 'NH3', name: 'แอมโมเนีย', unit: 'mg/L', color: '#16a34a', min: null, max: 0.25 },
-  { key: 'NO2', name: 'ไนไตรท์', unit: 'mg/L', color: '#dc2626', min: null, max: 1 },
-  { key: 'K', name: 'โพแทสเซียม', unit: 'mg/L', color: '#fafafa', min: 220, max: 300 },
-] as const;
+type DefaultParam = { key: string; name: string; unit: string; color: string; min: number | null; max: number | null; sortOrder: number };
+
+/** ค่ามาตรฐานเดิม (สวิตช์ water_v2 ยังไม่เปิดให้คนนั้น) */
+const PARAMS_V1: DefaultParam[] = [
+  { key: 'PH', name: 'pH', unit: '', color: '#1976d2', min: 7.8, max: 8.2, sortOrder: 1 },
+  { key: 'ALK', name: 'อัลคาไลน์', unit: 'mg/L', color: '#6b7280', min: 170, max: 240, sortOrder: 2 },
+  { key: 'MG', name: 'แมกนีเซียม', unit: 'mg/L', color: '#8b5cf6', min: 1000, max: 1250, sortOrder: 3 },
+  { key: 'CA', name: 'แคลเซียม', unit: 'mg/L', color: '#6d28d9', min: 320, max: 440, sortOrder: 4 },
+  { key: 'SAL', name: 'ความเค็ม', unit: 'ppt', color: '#0891b2', min: 20, max: 25, sortOrder: 5 },
+  { key: 'NH3', name: 'แอมโมเนีย', unit: 'mg/L', color: '#16a34a', min: null, max: 0.25, sortOrder: 6 },
+  { key: 'NO2', name: 'ไนไตรท์', unit: 'mg/L', color: '#dc2626', min: null, max: 1, sortOrder: 7 },
+  { key: 'K', name: 'โพแทสเซียม', unit: 'mg/L', color: '#fafafa', min: 220, max: 300, sortOrder: 8 },
+];
+
+/**
+ * ค่าน้ำแบบใหม่ (L2 · ผู้ใช้เลือก 2026-12-05 · docs/beginner-plan.md ข้อ 3)
+ *   pH 7.7-8.3 (ตรงช่องสีการ์ด MONITOR 7.7 · 8.0 · 8.3) · แอมโมเนียสูงสุด 0.5 เทียบ "ค่าที่ปรับตาม pH แล้ว" (lib/water assess)
+ *   + อุณหภูมิ 26-32 °C (โตดีสุดราว 28-30 · FAO 25-35) ขึ้นเป็นค่าแรก (sortOrder 0 ระบบเก่าที่อัปเกรดก็อยู่บนสุดเหมือนกัน)
+ */
+export const TEMP_PARAM: DefaultParam = { key: 'TEMP', name: 'อุณหภูมิ', unit: '°C', color: '#ea580c', min: 26, max: 32, sortOrder: 0 };
+const PARAMS_V2: DefaultParam[] = [
+  TEMP_PARAM,
+  ...PARAMS_V1.map((p) => (p.key === 'PH' ? { ...p, min: 7.7, max: 8.3 } : p.key === 'NH3' ? { ...p, max: 0.5 } : p)),
+];
+
+export const defaultWaterParams = (v2: boolean) => (v2 ? PARAMS_V2 : PARAMS_V1);
 
 /** สารปรุงน้ำเริ่มต้น (แค่ชื่อ — เพิ่มเองได้ตรงช่องเลือก) */
 export const DEFAULT_SUBSTANCES = ['เบกกิ้งโซดา', 'แมกนีเซียม', 'แคลเซียม', 'โพแทสเซียม', 'เกลือ'];
 
 type DefaultRule = {
-  key: (typeof DEFAULT_WATER_PARAMS)[number]['key'];
+  key: string;
   when: WaterWhen;
   action: WaterDo;
   substance?: string;
@@ -51,7 +67,7 @@ type DefaultRule = {
   note: string | null;
 };
 
-export const DEFAULT_WATER_RULES: DefaultRule[] = [
+const RULES_V1: DefaultRule[] = [
   { key: 'PH', when: 'LOW', action: 'WARN', note: 'วัดอัลคาไลน์ต่อ ถ้าอัลคาไลน์ต่ำให้ใส่เบกกิ้งโซดา' },
   { key: 'PH', when: 'HIGH', action: 'WARN', note: 'งดเบกกิ้งโซดา · เปลี่ยนน้ำ 10-20%' },
   { key: 'ALK', when: 'LOW', action: 'DOSE', substance: 'เบกกิ้งโซดา', amount: 1, doseUnit: 'ช้อนแกง', strength: 13600, note: 'ละลายน้ำก่อนแล้วค่อยๆ เติม' },
@@ -68,17 +84,26 @@ export const DEFAULT_WATER_RULES: DefaultRule[] = [
   { key: 'K', when: 'HIGH', action: 'WARN', note: 'งดเติมโพแทสเซียม' },
 ];
 
-/** "ค่าจะขึ้น" ของกฎมาตรฐาน (ค่า key + ต่ำ/สูง) ตามปริมาณน้ำ — ไม่ใช่กฎใส่สาร = null */
+/** อุณหภูมิ (L2): ไม่ต้องใช้น้ำยา แค่เทอร์โมมิเตอร์ · ต่ำ/สูง = เตือนว่าต้องทำอะไร (ข้อ 3.3) */
+export const TEMP_RULES: DefaultRule[] = [
+  { key: 'TEMP', when: 'LOW', action: 'WARN', note: 'ปูกินน้อยลง ลดอาหาร · กันลมเย็น/ห่อถัง · ใช้ฮีตเตอร์ตู้ปลาถ้าหนาวนาน' },
+  {
+    key: 'TEMP',
+    when: 'HIGH',
+    action: 'WARN',
+    note: 'เปิดปั๊มลมเพิ่ม (น้ำร้อนออกซิเจนน้อย แอมโมเนียเป็นพิษขึ้น) · บังแดด/ระบายห้อง · เติมน้ำเย็นทีละน้อย ไม่ให้เปลี่ยนเกิน 2 °C ในครั้งเดียว',
+  },
+];
+
+export const defaultWaterRules = (v2: boolean) => (v2 ? [...TEMP_RULES, ...RULES_V1] : RULES_V1);
+
+/** "ค่าจะขึ้น" ของกฎมาตรฐาน (ค่า key + ต่ำ/สูง) ตามปริมาณน้ำ — ไม่ใช่กฎใส่สาร = null (กฎใส่สารเหมือนกันทั้ง 2 แบบ) */
 export function defaultEffect(key: string | null, when: WaterWhen, liters: number | null | undefined): number | null {
-  const d = DEFAULT_WATER_RULES.find((r) => r.key === key && r.when === when);
+  const d = RULES_V1.find((r) => r.key === key && r.when === when);
   return d?.strength ? effectFor(d.strength, liters) : null;
 }
 
-export const defaultParamsData = (ownerId: number, systemId: number) =>
-  DEFAULT_WATER_PARAMS.map((p, i) => ({ ...p, ownerId, systemId, sortOrder: i + 1 }));
-
 type Db = PrismaClient | Prisma.TransactionClient;
-const DEFAULT_KEYS = DEFAULT_WATER_PARAMS.map((p) => p.key as string);
 
 /** สารเริ่มต้นครบ 5 ชื่อ (ไม่ทับที่ผู้ใช้เพิ่มเอง · ที่เคยซ่อนไว้เปิดกลับ เพราะกฎมาตรฐานใช้) → { ชื่อ: id } */
 async function defaultSubstanceIds(db: Db, ownerId: number) {
@@ -89,15 +114,18 @@ async function defaultSubstanceIds(db: Db, ownerId: number) {
 }
 
 /**
- * ใส่ค่ามาตรฐาน: เกณฑ์ + หน่วย ของ 8 ค่าเริ่มต้น และกฎต่ำ/สูง (แทนของเดิม) · ค่าที่ผู้ใช้เพิ่มเองไม่แตะ · ประวัติผลวัดไม่แตะ
+ * ใส่ค่ามาตรฐาน: เกณฑ์ + หน่วย ของ 8 ค่าเริ่มต้น (ค่าน้ำแบบใหม่ = 9 ค่า รวมอุณหภูมิ) และกฎต่ำ/สูง (แทนของเดิม)
+ * ค่าที่ผู้ใช้เพิ่มเองไม่แตะ · ประวัติผลวัดไม่แตะ
  * ใช้ตอนสร้างระบบ / ระบบเก่าที่ยังไม่ได้ตั้งอะไร / ผู้ใช้กด "ใช้ค่ามาตรฐาน" · ทำซ้ำได้ผลเท่าเดิม
  */
-export async function applyWaterDefaults(db: Db, ownerId: number, systemId: number, liters: number | null) {
+export async function applyWaterDefaults(db: Db, ownerId: number, systemId: number, liters: number | null, v2: boolean) {
+  const DEFAULTS = defaultWaterParams(v2);
+  const keys = DEFAULTS.map((p) => p.key);
   const subs = await defaultSubstanceIds(db, ownerId);
-  await db.waterParam.createMany({ data: defaultParamsData(ownerId, systemId), skipDuplicates: true });
-  const params = await db.waterParam.findMany({ where: { systemId, key: { in: DEFAULT_KEYS } }, select: { id: true, key: true, unit: true, min: true, max: true, active: true } });
+  await db.waterParam.createMany({ data: DEFAULTS.map((p) => ({ ...p, ownerId, systemId })), skipDuplicates: true });
+  const params = await db.waterParam.findMany({ where: { systemId, key: { in: keys } }, select: { id: true, key: true, unit: true, min: true, max: true, active: true } });
   const byKey = new Map(params.map((p) => [p.key, p]));
-  for (const d of DEFAULT_WATER_PARAMS) {
+  for (const d of DEFAULTS) {
     const p = byKey.get(d.key);
     if (!p) continue;
     const same = p.unit === d.unit && p.active && (p.min?.toNumber() ?? null) === d.min && (p.max?.toNumber() ?? null) === d.max;
@@ -105,7 +133,7 @@ export async function applyWaterDefaults(db: Db, ownerId: number, systemId: numb
   }
   await db.waterRule.deleteMany({ where: { paramId: { in: params.map((p) => p.id) } } });
   await db.waterRule.createMany({
-    data: DEFAULT_WATER_RULES.filter((r) => byKey.has(r.key)).map((r) => ({
+    data: defaultWaterRules(v2).filter((r) => byKey.has(r.key)).map((r) => ({
       paramId: byKey.get(r.key)!.id,
       when: r.when,
       action: r.action,
@@ -134,27 +162,74 @@ export async function recalcAutoDoses(db: Db, systemId: number, liters: number |
  */
 const inflight = new Map<number, Promise<void>>();
 
-export function ensureWaterSetup(sys: { id: number; ownerId: number; waterLiters: number | null; waterDefaultsAt: Date | null }): Promise<void> {
-  if (sys.waterDefaultsAt) return Promise.resolve();
-  let p = inflight.get(sys.id);
-  if (!p) {
-    p = setupOnce(sys).finally(() => inflight.delete(sys.id));
-    inflight.set(sys.id, p);
+type SysLite = { id: number; ownerId: number; waterLiters: number | null; waterDefaultsAt: Date | null };
+
+export async function ensureWaterSetup(sys: SysLite, v2: boolean): Promise<void> {
+  if (!sys.waterDefaultsAt) {
+    let p = inflight.get(sys.id);
+    if (!p) {
+      p = setupOnce(sys, v2).finally(() => inflight.delete(sys.id));
+      inflight.set(sys.id, p);
+    }
+    await p;
   }
-  return p;
+  if (v2) await ensureWaterV2(sys);
 }
 
-async function setupOnce(sys: { id: number; ownerId: number; waterLiters: number | null }) {
+async function setupOnce(sys: { id: number; ownerId: number; waterLiters: number | null }, v2: boolean) {
   const [params, rules] = await Promise.all([
     prisma.waterParam.findMany({ where: { systemId: sys.id, key: { not: null } }, select: { min: true, max: true } }),
     prisma.waterRule.count({ where: { param: { systemId: sys.id } } }),
   ]);
   const untouched = rules === 0 && params.every((p) => p.min == null && p.max == null);
   if (untouched) {
-    await prisma.$transaction((tx) => applyWaterDefaults(tx, sys.ownerId, sys.id, sys.waterLiters), { timeout: 20_000 });
+    await prisma.$transaction((tx) => applyWaterDefaults(tx, sys.ownerId, sys.id, sys.waterLiters, v2), { timeout: 20_000 });
   } else {
     await prisma.crabSystem.update({ where: { id: sys.id }, data: { waterDefaultsAt: new Date() } });
   }
+}
+
+/**
+ * ระบบเดิมเปลี่ยนเป็นค่าน้ำแบบใหม่ (แทนสคริปต์ครั้งเดียวในแผนข้อ 3.4 · ทำตอนเปิดหน้าน้ำ/⚠ เมื่อสวิตช์เปิดให้เจ้าของแล้ว
+ * → แอดมินได้ก่อน ลูกค้าได้ตอนเปลี่ยนสวิตช์เป็น "ทุกคน" ไม่ต้องรันอะไรบน server)
+ *   ยังไม่มีแถวอุณหภูมิ = ยังไม่เคยอัปเกรด (ซ่อนอุณหภูมิไว้ก็ยังมีแถว → ไม่ทำซ้ำ)
+ *   pH ที่ยังเป็น 7.8-8.2 พอดี → 7.7-8.3 · แอมโมเนีย mg/L ที่ยังเป็น ≤ 0.25 พอดี → ≤ 0.5 · ตั้งเองแล้ว = ไม่แตะ · กฎเดิมไม่แตะ
+ *   + แถวอุณหภูมิ 26-32 °C พร้อมกฎ (ฟาร์มที่ตั้งเองทั้งหมดก็ได้ เพราะเป็นค่าใหม่ ไม่ทับของเดิม)
+ */
+const v2Done = new Set<number>();
+const v2Inflight = new Map<number, Promise<void>>();
+
+function ensureWaterV2(sys: { id: number; ownerId: number }): Promise<void> {
+  if (v2Done.has(sys.id)) return Promise.resolve();
+  let p = v2Inflight.get(sys.id);
+  if (!p) {
+    p = upgradeOnce(sys).finally(() => v2Inflight.delete(sys.id));
+    v2Inflight.set(sys.id, p);
+  }
+  return p;
+}
+
+async function upgradeOnce(sys: { id: number; ownerId: number }) {
+  const has = await prisma.waterParam.findFirst({ where: { systemId: sys.id, key: 'TEMP' }, select: { id: true } });
+  if (!has) {
+    await prisma.$transaction(
+      async (tx) => {
+        // ⚠️ เทียบ Decimal ด้วยข้อความ: ตัวเลข 7.8 เป็น float ไม่เท่ากับ DECIMAL 7.800 ใน MySQL (0.25 บังเอิญลงตัว) → where ไม่เจอเงียบๆ
+        await tx.waterParam.updateMany({ where: { systemId: sys.id, key: 'PH', min: '7.8', max: '8.2' }, data: { min: '7.7', max: '8.3' } });
+        await tx.waterParam.updateMany({ where: { systemId: sys.id, key: 'NH3', unit: 'mg/L', min: null, max: '0.25' }, data: { max: '0.5' } });
+        await tx.waterParam.createMany({ data: [{ ...TEMP_PARAM, ownerId: sys.ownerId, systemId: sys.id }], skipDuplicates: true });
+        const t = await tx.waterParam.findFirst({ where: { systemId: sys.id, key: 'TEMP' }, select: { id: true } });
+        if (t) {
+          await tx.waterRule.createMany({
+            data: TEMP_RULES.map((r) => ({ paramId: t.id, when: r.when, action: r.action, note: r.note, auto: true })),
+            skipDuplicates: true,
+          });
+        }
+      },
+      { timeout: 20_000 },
+    );
+  }
+  v2Done.add(sys.id);
 }
 
 /** สารเริ่มต้นของเจ้าของที่ยังไม่มีสารเลย (เปิดหน้าน้ำครั้งแรก) */

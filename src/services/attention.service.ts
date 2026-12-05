@@ -67,7 +67,7 @@ export async function getAttention(user: AuthUser): Promise<AttentionItem[]> {
   // ── น้ำ (P5) ──
   // ลำดับนำทางในหน้าน้ำ: ตั้งเกณฑ์ (ปุ่มตั้งเกณฑ์) → วัดครั้งแรก (ปุ่มบันทึกค่าน้ำ) → หลุดเกณฑ์ (คำแนะนำ)
   if (systems > 0) {
-    const w = await waterAttention(user.id);
+    const w = await waterAttention(user);
     if (w.missing.length) {
       const n = w.missing.reduce((s, x) => s + x.count, 0);
       items.push({

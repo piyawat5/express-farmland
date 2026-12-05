@@ -46,7 +46,7 @@ redirect URI ที่ต้องลงทะเบียนในแต่ล�
 ## ล็อกอินแล้ว
 | Method | Path | หมายเหตุ |
 |---|---|---|
-| GET | `/auth/me` | โปรไฟล์ + `providers[]` + `access` (ดูด้านบน) · `emailIsPlaceholder` = อีเมลเทียมของ LINE/Facebook · `emailHours: number[]` (ชั่วโมงส่งอีเมลสรุป) |
+| GET | `/auth/me` | โปรไฟล์ + `providers[]` + `access` (ดูด้านบน) · `emailIsPlaceholder` = อีเมลเทียมของ LINE/Facebook · `emailHours: number[]` (ชั่วโมงส่งอีเมลสรุป) · `features: string[]` = ของใหม่ที่เปิดให้คนนี้แล้ว (สวิตช์ใน `/admin/features`) |
 | PATCH | `/auth/me` | `{ name?, notifyEmail?, weightUnit? 'KHIT'\|'GRAM', emailHours?: number[](0–23) }` · `notifyEmail: ''` หรือ `null` = ไม่ส่งอีเมล · `emailHours: []` = ไม่ส่งตามเวลา |
 | PATCH | `/auth/me/prefs` | object ใดๆ → merge ลง `uiPrefs` (ธีม/เสียง/หน้าแรก/ทัวร์) → คืน prefs ทั้งก้อน |
 | POST | `/auth/me/password` | `{ currentPassword?, newPassword }` (บัญชี OAuth ตั้งครั้งแรกไม่ต้องใส่รหัสเดิม) → 204 |
@@ -88,6 +88,8 @@ key ที่มีตอนนี้: `bug_reply` (P8 · `community`, `communit
 | POST | `/admin/slips/:id/reject` | `{ reason }` (บังคับ — ลูกค้าเห็น) |
 | GET/POST | `/admin/plans` | `{ code, name, description?, priceTHB, durationDays?(null=ซื้อขาด), active?, sortOrder? }` |
 | PATCH/DELETE | `/admin/plans/:id` | ลบได้เฉพาะแพ็กเกจที่ยังไม่มีคนใช้ (ที่ใช้แล้วให้ `active:false`) |
+| GET | `/admin/features` | สวิตช์ของใหม่ `[{ key, label, mode 'off'\|'admin'\|'all' }]` · ยังไม่เคยตั้ง = `admin` (เห็นแค่แอดมิน) · ตอนนี้มี `water_v2` (ค่าน้ำแบบใหม่) · `egg_compare` (เทียบรูปส่องไข่) |
+| PUT | `/admin/features` | `{ [key]: 'off'\|'admin'\|'all' }` (ส่งเฉพาะตัวที่เปลี่ยน · key ที่ไม่รู้จัก = 400) → รายการเดียวกับ GET · มีผลกับคนอื่นภายใน 30 วิ (cache) · หน้าเว็บของคนที่เปิดค้างไว้เห็นตอนโหลด `/auth/me` ใหม่ |
 | GET/PUT | `/admin/settings` | ตั้งค่าร้าน · `promptPayId` = เบอร์ 10 หลัก หรือเลขบัตร 13 หลัก · ลิงก์ใส่ `''` = ลบ · `trialDays` 0–90 (ค่าเริ่มต้น 14 · 0 = ปิดทดลองใช้ฟรี) |
 | GET | `/admin/bugs?status=OPEN\|RECEIVED\|FIXING\|FIXED\|NEED_INFO&unread=1&skip&take` | (P8) `{ total, counts{สถานะ: n}, unread, items: [BugRow + user{id,name,email}] }` · ยังไม่อ่านขึ้นก่อน · `OPEN` = ยังไม่แก้ |
 | GET | `/admin/bugs/:id` | `BugDetail + user` · เปิดอ่าน = `adminUnread:false` |
@@ -216,12 +218,18 @@ Rule = { id, systemId, kind, defaultKey, locked, title, icon, priority, repeat(+
 ## น้ำ (P5) — `/water` · ต้องมีสิทธิ์ใช้งาน · ของคนอื่น = 404
 
 ค่าที่วัด + เกณฑ์ (ต่อระบบ · ค่าเริ่มต้น 8 ค่า `PH ALK MG CA SAL NH3 NO2 K` สร้างตอนสร้างระบบ **พร้อมค่ามาตรฐาน** (2026-11-28) หน่วย mg/L: pH 7.8–8.2 · อัลคาไลน์ 170–240 · Mg 1,000–1,250 · Ca 320–440 · ความเค็ม 20–25 ppt · แอมโมเนีย ≤0.25 · ไนไตรท์ ≤1 · K 220–300 + กฎต่ำ/สูงทุกค่า (`auto:true` · ใส่สาร: `effect` = ความแรงของสาร ÷ `waterLiters` ไม่รู้ลิตร = null) · ระบบเก่าที่ยังไม่ได้ตั้งอะไรเลย = ใส่ให้ตอนเปิดหน้าน้ำครั้งแรก (`CrabSystem.waterDefaultsAt`) · ตั้งเองไว้แล้วไม่แตะ) · กฎปรุงน้ำ (ต่อค่า: `LOW`/`HIGH` อย่างละ 1) · สาร (ต่อเจ้าของ แค่ชื่อ · เริ่มต้น 5 อย่าง) · ผลวัด (วัดไม่ครบก็ได้)
+**ค่าน้ำแบบใหม่ (L2 · สวิตช์ `water_v2` · `WaterState.v2`)** ปิด = ทุกอย่างเหมือนเดิม (`zone`/`ammonia` = null) · เปิด:
+- ค่ามาตรฐาน: pH **7.7–8.3** · แอมโมเนีย **≤ 0.5** · + **อุณหภูมิ** (`key TEMP` °C 26–32 · `sortOrder 0` ขึ้นค่าแรก · กฎต่ำ/สูง = `WARN`) = 9 ค่า (สร้างระบบใหม่ / ใช้ค่ามาตรฐาน)
+- ระบบเดิมอัปเกรดเองตอนเปิดหน้าน้ำ/⚠ ครั้งแรกหลังสวิตช์เปิดให้เจ้าของ (ไม่มีสคริปต์): ยังไม่มีแถว `TEMP` → pH ที่ยังเป็น 7.8–8.2 พอดี = 7.7–8.3 · แอมโมเนีย mg/L ที่ยังเป็น ≤ 0.25 พอดี = ≤ 0.5 (ตั้งเองแล้วไม่แตะ · กฎเดิมไม่แตะ) + เพิ่มแถวอุณหภูมิพร้อมกฎ
+- **แอมโมเนีย** (`key NH3` หน่วย mg/L หรือ ppm): เทียบเกณฑ์ด้วย `adjusted` = ค่าที่อ่าน × ตัวคูณจาก pH + อุณหภูมิ **ของการวัดครั้งเดียวกัน** (ไม่ได้วัด = pH 8.0 / 28 °C · `phAssumed`/`tempAssumed`) = "เท่ากับอ่านได้เท่าไรถ้า pH 8.0 น้ำ 28 °C" · สูตรใน `lib/water.ts` `ammoniaFactor`
+- **โซน** (`lib/water.ts` `assess` · ขอบบนของ "เฝ้าดู" = `max` ของแถวนั้น): แอมโมเนีย ดี ≤ 0.1 · อันตราย ≥ 3 · ไนไตรท์ ดี ≤ 0.25 · อันตราย = 3 ขึ้นไป **และ** ความเค็มครั้งเดียวกัน < 15 ppt · pH อันตราย ≤ 7.1 หรือ ≥ 8.9 · หลุดเกณฑ์ = ต้องแก้ (`act`) · ระหว่าง ดี ถึง max = เฝ้าดู (`watch` ไม่เป็นงานค้าง)
+
 **คำแนะนำ** คิดจาก "ค่าล่าสุดที่รู้" ของแต่ละค่า (ผลวัดครั้งล่าสุดไม่ได้วัด = ใช้ค่าเดิม `stale`) · กฎ `DOSE`: จำนวน = ระยะถึงเป้า ÷ (`effect` ÷ `amount`) — ต่ำ → ดันถึงสูงสุด · สูง → ลดถึงต่ำสุด · ไม่มี `effect` = ใส่เท่า `amount` · ปัด ≥10 = จำนวนเต็ม / น้อยกว่า = ทีละครึ่ง · `RETEST` ที่มี `note` = ต้องทำตามข้อความก่อน (นับเป็นงานค้าง มีปุ่มทำแล้ว · label = "ข้อความ · วัดซ้ำพรุ่งนี้")
 
 | Method | Path | หมายเหตุ |
 |---|---|---|
-| GET | `/water?systemId` | `WaterState = { params:[{ id, key, name, unit, color, min, max, active, sortOrder, rules:[{ when, action, substanceId, amount, doseUnit, effect, note, auto }] }], substances:[{id,name}], lastTest:{id,testedAt} \| null, latest:[{ paramId, value, testedAt, testId, stale, status 'LOW'\|'HIGH'\|'OK'\|'NA' }], advice:[{ paramId, testId, when, action 'DOSE'\|'WARN'\|'RETEST'\|null(ยังไม่ตั้งกฎ), substanceId, substanceName, amount, unit, note, label, done:{id,label,at} \| null }] }` |
-| GET | `/water/summary?systemId` | แถบหน้ากล่องปู `{ params(จำนวนที่วัด), missingTargets, testedAt \| null, off:[{paramId,key,name,status}], pending(ข้อที่ยังไม่ทำ · ไม่นับวัดซ้ำเฉยๆ) }` |
+| GET | `/water?systemId` | `WaterState = { v2, params:[{ id, key, name, unit, color, min, max, active, sortOrder, rules:[{ when, action, substanceId, amount, doseUnit, effect, note, auto }] }], substances:[{id,name}], lastTest:{id,testedAt} \| null, latest:[{ paramId, value, testedAt, testId, stale, status 'LOW'\|'HIGH'\|'OK'\|'NA', zone 'good'\|'watch'\|'act'\|'danger'\|null, ammonia:{ read, adjusted, factor, ph, tempC, phAssumed, tempAssumed } \| null }], advice:[{ paramId, testId, when, action 'DOSE'\|'WARN'\|'RETEST'\|null(ยังไม่ตั้งกฎ), substanceId, substanceName, amount, unit, note, label, done:{id,label,at} \| null }] }` |
+| GET | `/water/summary?systemId` | แถบหน้ากล่องปู `{ params(จำนวนที่วัด), missingTargets, testedAt \| null, off:[{paramId,key,name,status,danger}], pending(ข้อที่ยังไม่ทำ · ไม่นับวัดซ้ำเฉยๆ) }` |
 | GET | `/water/tests?systemId&take(≤60, 20)&before(ISO)` | ใหม่ก่อน `[{ id, testedAt, note, readings:[{paramId,value}], actions:[{id,paramId,label,at}] }]` |
 | POST | `/water/tests` | `{ systemId, testedAt?(ISO ไม่ส่ง = ตอนนี้ · อนาคต/เกิน 1 ปี = 400), note?, values:[{paramId,value}] ≥1 }` → 201 `WaterState & { testId }` · **งาน "วัดค่าน้ำ" ของระบบปิดเอง** (AUTO · รอบถัดไปนับจากเวลาที่วัด · ย้อนหลังเก่ากว่าครั้งล่าสุด = ไม่แตะ) · มีคำแนะนำ `RETEST` = แจ้งเตือนรอบถัดไปเป็นพรุ่งนี้ |
 | PATCH | `/water/tests/:id` | `{ testedAt?, note?, values?:[{paramId, value \| null(ลบค่านั้น)}] }` → 204 · ไม่เหลือค่าเลย = 400 |
@@ -229,7 +237,7 @@ Rule = { id, systemId, kind, defaultKey, locked, title, icon, priority, repeat(+
 | POST | `/water/params` | `{ systemId, name, unit?, color '#rrggbb', min?, max? }` → 201 `{ id }` · ชื่อซ้ำ = 400 (ที่ซ่อนไว้ = เอากลับมา) |
 | PATCH | `/water/params/:id` | `{ name?, unit?, color?, min?, max?, active? }` → 204 · `active:false` = ไม่ได้วัดค่านี้ (ซ่อน · ประวัติยังอยู่) · min > max = 400 |
 | PUT | `/water/params/targets` | ตั้งทีเดียวทุกค่า `{ systemId, items:[{ id, min, max, unit?, active }] }` → `WaterState` |
-| POST | `/water/params/defaults` | **ใช้ค่ามาตรฐาน** `{ systemId }` → `WaterState` · 8 ค่าเริ่มต้น: เกณฑ์ + หน่วย + กฎต่ำ/สูง กลับเป็นค่ามาตรฐาน (เปิดค่าที่ซ่อนกลับมา) · ค่าที่เพิ่มเอง/ผลวัดเดิมไม่แตะ |
+| POST | `/water/params/defaults` | **ใช้ค่ามาตรฐาน** `{ systemId }` → `WaterState` · 8 ค่าเริ่มต้น (ค่าน้ำแบบใหม่ = 9 ค่า): เกณฑ์ + หน่วย + กฎต่ำ/สูง กลับเป็นค่ามาตรฐาน (เปิดค่าที่ซ่อนกลับมา) · ค่าที่เพิ่มเอง/ผลวัดเดิมไม่แตะ |
 | PUT | `/water/params/:id/rules/:when` | `when = LOW \| HIGH` · `{ action, substanceId? \| substanceName?(สารใหม่), amount?, doseUnit?, effect?, note? }` → 204 · `DOSE` ต้องมีสาร + amount + doseUnit · แก้แล้ว `auto` = false (เปลี่ยนลิตรไม่คิดใหม่ให้) |
 | DELETE | `/water/params/:id/rules/:when` | 204 |
 | POST | `/water/substances` | `{ name }` → 201 `{ id }` (มีอยู่แล้ว/เคยลบ = ตัวเดิม) · PATCH `/water/substances/:id` `{ name?, active? }` |

@@ -2,10 +2,11 @@ import type { Prisma, WaterDo, WaterWhen } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { badRequest } from '../../lib/http';
 import { assertOwned } from '../../lib/scope';
-import { adviceLabel, doseFor, retestWithTodo, statusOf, type WaterStatus } from '../../lib/water';
+import { adviceLabel, assess, doseFor, retestWithTodo, type AmmoniaAdj, type ParamLite, type WaterStatus, type WaterZone } from '../../lib/water';
 import type { AuthUser } from '../auth.service';
 import { waterTested } from '../reminders/task.service';
 import { applyWaterDefaults, ensureSubstances, ensureWaterSetup } from './defaults';
+import { featureOn } from '../features.service';
 
 // ════════════════════════════════════════════════════════════════════
 //  น้ำ (ข้อ 4.10 / 5.7) — ค่าที่วัด · เกณฑ์ · กฎปรุงน้ำ · ผลวัด → คำแนะนำทันที · "ทำแล้ว"
@@ -84,12 +85,30 @@ export type Advice = {
   done: { id: number; label: string; at: Date } | null;
 };
 
-/** ค่าล่าสุดที่รู้ + คำแนะนำของค่าที่หลุดเกณฑ์ */
-function evaluate(params: ParamFull[], tests: TestRow[], actions: ActionRow[], substances: Map<number, string>) {
+/** สวิตช์ค่าน้ำแบบใหม่ของคนนี้ (L2 · เปิดให้แอดมินก่อน) */
+const waterV2 = (user: AuthUser) => featureOn('water_v2', user.role);
+
+/**
+ * ค่าล่าสุดที่รู้ + คำแนะนำของค่าที่หลุดเกณฑ์
+ * v2 = ค่าน้ำแบบใหม่: แอมโมเนียเทียบเกณฑ์หลังคิดตาม pH/อุณหภูมิของการวัดครั้งเดียวกัน + โซน (lib/water assess)
+ */
+function evaluate(params: ParamFull[], tests: TestRow[], actions: ActionRow[], substances: Map<number, string>, v2: boolean) {
   const last = tests[0] ?? null;
-  const latest: { paramId: number; value: number; testedAt: Date; testId: number; stale: boolean; status: WaterStatus }[] = [];
+  const latest: {
+    paramId: number;
+    value: number;
+    testedAt: Date;
+    testId: number;
+    stale: boolean;
+    status: WaterStatus;
+    /** ค่าน้ำแบบใหม่: โซนของ pH / แอมโมเนีย / ไนไตรท์ (ค่าอื่น = null) */
+    zone: WaterZone | null;
+    /** ค่าน้ำแบบใหม่: แอมโมเนียคิดตาม pH แล้ว */
+    ammonia: AmmoniaAdj | null;
+  }[] = [];
   const advice: Advice[] = [];
-  for (const p of params) {
+  const lite: ParamLite[] = params.map((p) => ({ id: p.id, key: p.key, unit: p.unit, min: num(p.min), max: num(p.max) }));
+  for (const [i, p] of params.entries()) {
     if (!p.active) continue;
     let test: TestRow | null = null;
     let value = 0;
@@ -104,8 +123,9 @@ function evaluate(params: ParamFull[], tests: TestRow[], actions: ActionRow[], s
     if (!test) continue;
     const min = num(p.min);
     const max = num(p.max);
-    const status = statusOf(value, min, max);
-    latest.push({ paramId: p.id, value, testedAt: test.testedAt, testId: test.id, stale: test.id !== last?.id, status });
+    const readings = test.readings.map((r) => ({ paramId: r.paramId, value: r.value.toNumber() }));
+    const { status, zone, ammonia } = assess(lite[i], value, readings, lite, v2);
+    latest.push({ paramId: p.id, value, testedAt: test.testedAt, testId: test.id, stale: test.id !== last?.id, status, zone, ammonia });
     if (status !== 'LOW' && status !== 'HIGH') continue;
     const rule = p.rules.find((r) => r.when === status);
     const rl = rule ? shapeRule(rule) : null;
@@ -113,7 +133,7 @@ function evaluate(params: ParamFull[], tests: TestRow[], actions: ActionRow[], s
     const a = {
       action: rl?.action ?? null,
       substanceName: dose && rl?.substanceId ? (substances.get(rl.substanceId) ?? null) : null,
-      amount: dose && rl ? doseFor(value, min, max, rl) : null,
+      amount: dose && rl ? doseFor(ammonia?.adjusted ?? value, min, max, rl) : null,
       unit: dose ? (rl?.doseUnit ?? null) : null,
       note: rl?.note ?? null,
     };
@@ -128,7 +148,7 @@ function evaluate(params: ParamFull[], tests: TestRow[], actions: ActionRow[], s
       done: done ? { id: done.id, label: done.label, at: done.at } : null,
     });
   }
-  return { lastTest: last ? { id: last.id, testedAt: last.testedAt } : null, latest, advice };
+  return { lastTest: last ? { id: last.id, testedAt: last.testedAt } : null, latest, advice, v2 };
 }
 
 /** ข้อที่ยังต้องทำ — "วัดซ้ำพรุ่งนี้" เฉยๆ ไม่นับ (ไปอยู่ที่แจ้งเตือนวัดค่าน้ำแล้ว) · มีข้อความให้ทำก่อน = นับ */
@@ -143,21 +163,23 @@ async function substanceMap(ownerId: number) {
 
 export async function getState(user: AuthUser, systemId: number) {
   const sys = await ownedSystem(user, systemId);
-  await ensureWaterSetup(sys);
+  const v2 = await waterV2(user);
+  await ensureWaterSetup(sys, v2);
   await ensureSubstances(user.id);
   const [{ params, tests, actions }, subs] = await Promise.all([loadSystem(systemId), substanceMap(user.id)]);
   return {
     params: params.map(shapeParam),
     substances: subs.rows.filter((s) => s.active).map((s) => ({ id: s.id, name: s.name })),
-    ...evaluate(params, tests, actions, subs.map),
+    ...evaluate(params, tests, actions, subs.map, v2),
   };
 }
 
 /** แถบสถานะน้ำบนหน้ากล่องปู — โชว์เฉพาะตัวที่หลุด */
 export async function getSummary(user: AuthUser, systemId: number) {
-  await ensureWaterSetup(await ownedSystem(user, systemId));
+  const v2 = await waterV2(user);
+  await ensureWaterSetup(await ownedSystem(user, systemId), v2);
   const { params, tests, actions } = await loadSystem(systemId);
-  const ev = evaluate(params, tests, actions, new Map());
+  const ev = evaluate(params, tests, actions, new Map(), v2);
   const active = params.filter((p) => p.active);
   const byId = new Map(params.map((p) => [p.id, p]));
   return {
@@ -166,19 +188,19 @@ export async function getSummary(user: AuthUser, systemId: number) {
     testedAt: ev.lastTest?.testedAt ?? null,
     off: ev.latest
       .filter((l) => l.status === 'LOW' || l.status === 'HIGH')
-      .map((l) => ({ paramId: l.paramId, key: byId.get(l.paramId)!.key, name: byId.get(l.paramId)!.name, status: l.status })),
+      .map((l) => ({ paramId: l.paramId, key: byId.get(l.paramId)!.key, name: byId.get(l.paramId)!.name, status: l.status, danger: l.zone === 'danger' })),
     pending: ev.advice.filter(isPending).length,
   };
 }
 
-/** ⚠ ของเมนูน้ำ (ทุกระบบรวมกัน) */
 /**
  * ป้าย ⚠ ของน้ำ แยกตามระบบ (หน้าเว็บโชว์ ⚠ บนปุ่มเฉพาะระบบที่เลือกอยู่)
  * ลำดับนำทาง: ตั้งเกณฑ์ → วัดครั้งแรก → (หลุดเกณฑ์) ทำตามคำแนะนำ
  */
-export async function waterAttention(ownerId: number) {
+export async function waterAttention(user: AuthUser) {
+  const v2 = await waterV2(user);
   const systems = await prisma.crabSystem.findMany({
-    where: { ownerId },
+    where: { ownerId: user.id },
     select: { id: true, name: true, ownerId: true, waterLiters: true, waterDefaultsAt: true },
     orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
   });
@@ -186,12 +208,12 @@ export async function waterAttention(ownerId: number) {
   const noTest: { systemId: number; name: string }[] = [];
   const pending: { systemId: number; name: string; count: number }[] = [];
   for (const s of systems) {
-    await ensureWaterSetup(s);
+    await ensureWaterSetup(s, v2);
     const { params, tests, actions } = await loadSystem(s.id);
     const miss = params.filter((p) => p.active && p.min == null && p.max == null).length;
     if (miss) missing.push({ systemId: s.id, name: s.name, count: miss });
     else if (!tests.length) noTest.push({ systemId: s.id, name: s.name });
-    const pend = evaluate(params, tests, actions, new Map()).advice.filter(isPending).length;
+    const pend = evaluate(params, tests, actions, new Map(), v2).advice.filter(isPending).length;
     if (pend) pending.push({ systemId: s.id, name: s.name, count: pend });
   }
   return { missing, noTest, pending, systems: systems.length };
@@ -330,7 +352,8 @@ export async function updateParam(user: AuthUser, id: number, input: { name?: st
  */
 export async function resetDefaults(user: AuthUser, systemId: number) {
   const sys = await ownedSystem(user, systemId);
-  await prisma.$transaction((tx) => applyWaterDefaults(tx, user.id, systemId, sys.waterLiters), { timeout: 20_000 });
+  const v2 = await waterV2(user);
+  await prisma.$transaction((tx) => applyWaterDefaults(tx, user.id, systemId, sys.waterLiters, v2), { timeout: 20_000 });
   return getState(user, systemId);
 }
 

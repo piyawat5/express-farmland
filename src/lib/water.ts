@@ -89,3 +89,105 @@ export function adviceLabel(a: {
 
 /** ค่าเริ่มต้นของหน่วยใส่สาร */
 export const DOSE_UNITS = ['ช้อนชา', 'ช้อนแกง', 'แก้ว', 'กรัม', 'มล.', 'ขวด', 'ซอง'];
+
+// ════════════════════════════════════════════════════════════════════
+//  ค่าน้ำแบบใหม่ (L2 · docs/beginner-plan.md ข้อ 3) — ใช้เมื่อสวิตช์ water_v2 เปิดให้คนนั้น
+//  v2 = false → เหมือนเดิมทุกอย่าง (statusOf ค่าที่อ่าน)
+// ════════════════════════════════════════════════════════════════════
+
+export type WaterZone = 'good' | 'watch' | 'act' | 'danger';
+
+/** ขอบโซน (ข้อ 3.2) · ขอบบนของ "เฝ้าดู" = สูงสุดของแถวนั้น (ผู้ใช้แก้ได้) */
+export const ZONE = {
+  /** แอมโมเนีย: เทียบ "ค่าที่ปรับตาม pH แล้ว" */
+  NH3: { good: 0.1, danger: 3 },
+  /** ไนไตรท์: การ์ด MONITOR สูงสุด 3 → 3 = ต้องแก้ · น้ำเค็มน้อยกว่า 15 ppt ไนไตรท์เป็นพิษกว่า → 3 = อันตราย */
+  NO2: { good: 0.25, danger: 3, lowSalinity: 15 },
+  /** pH ตามการ์ด: 7.1 กับ 8.9 = อันตราย */
+  PH: { dangerLow: 7.1, dangerHigh: 8.9 },
+} as const;
+
+/** ไม่ได้วัด pH / อุณหภูมิ ในครั้งเดียวกัน = คิดที่ค่านี้ (บอกบนจอ) */
+export const AMMONIA_BASE = { ph: 8, tempC: 28 } as const;
+
+const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
+
+/**
+ * แอมโมเนียเป็นพิษขึ้นกี่เท่า เทียบกับอ่านค่าเดียวกันที่ pH 8.0 น้ำ 28 °C (ข้อ 3.1)
+ * ชุดตรวจวัดแอมโมเนียรวม · ส่วนที่เป็นพิษ (NH3) = 1 / (1 + 10^(pKa - pH))
+ * pKa = 0.09018 + 2729.92 / (°C + 273.15) + 0.027 (ปรับน้ำกร่อย 20-25 ppt)
+ * ⚠️ สำเนาอยู่ที่หน้าเว็บ src/lib/water.ts
+ */
+export function ammoniaFactor(ph: number, tempC: number = AMMONIA_BASE.tempC): number {
+  const frac = (p: number, t: number) => 1 / (1 + 10 ** (0.09018 + 2729.92 / (t + 273.15) + 0.027 - p));
+  // กันพิมพ์ผิด (เช่น 280 แทน 28) ทำให้ตัวคูณเพี้ยนไปไกล
+  return frac(clamp(ph, 6, 10), clamp(tempC, 5, 40)) / frac(AMMONIA_BASE.ph, AMMONIA_BASE.tempC);
+}
+
+/** หน่วย mg/L หรือ ppm (เท่ากัน) — ฟาร์มที่ตั้งเป็นหยดหรือหน่วยอื่นเอง = ไม่ใช้สูตร/โซน */
+export const isMgL = (unit: string) => ['mg/l', 'ppm'].includes(unit.trim().toLowerCase());
+
+export type ParamLite = { id: number; key: string | null; unit: string; min: number | null; max: number | null };
+export type ReadingLite = { paramId: number; value: number };
+export type AmmoniaAdj = {
+  /** ค่าที่อ่านจากชุดตรวจ */
+  read: number;
+  /** เท่ากับอ่านได้เท่าไรถ้า pH 8.0 น้ำ 28 °C (ใช้เทียบเกณฑ์) */
+  adjusted: number;
+  factor: number;
+  ph: number;
+  tempC: number;
+  phAssumed: boolean;
+  tempAssumed: boolean;
+};
+export type Assessment = { status: WaterStatus; zone: WaterZone | null; ammonia: AmmoniaAdj | null };
+
+/** ค่าของ key นั้นในการวัดครั้งเดียวกัน (ไม่ได้วัด = null) */
+function sameTest(key: string, readings: ReadingLite[], params: ParamLite[]): number | null {
+  const p = params.find((x) => x.key === key && (key !== 'SAL' || x.unit.trim().toLowerCase() === 'ppt'));
+  if (!p) return null;
+  return readings.find((r) => r.paramId === p.id)?.value ?? null;
+}
+
+const isOff = (s: WaterStatus) => s === 'LOW' || s === 'HIGH';
+
+/**
+ * ประเมินค่า 1 ค่าของผลวัด 1 ครั้ง · readings = ทุกค่าของการวัดครั้งนั้น (ใช้ pH/อุณหภูมิ/ความเค็มเป็นบริบท)
+ * status = ใช้กับกฎต่ำ/สูง (แอมโมเนีย: เทียบค่าที่ปรับตาม pH แล้ว) · zone = แถบสี/ป๊อปอัป (เฉพาะ pH แอมโมเนีย ไนไตรท์)
+ */
+export function assess(p: ParamLite, value: number, readings: ReadingLite[], params: ParamLite[], v2: boolean): Assessment {
+  if (!v2) return { status: statusOf(value, p.min, p.max), zone: null, ammonia: null };
+  if (p.key === 'NH3' && isMgL(p.unit)) {
+    const ph = sameTest('PH', readings, params);
+    const t = sameTest('TEMP', readings, params);
+    const factor = ammoniaFactor(ph ?? AMMONIA_BASE.ph, t ?? AMMONIA_BASE.tempC);
+    const adjusted = Math.round(value * factor * 1000) / 1000;
+    const status = statusOf(adjusted, p.min, p.max);
+    const zone: WaterZone = adjusted >= ZONE.NH3.danger ? 'danger' : isOff(status) ? 'act' : adjusted <= ZONE.NH3.good ? 'good' : 'watch';
+    return {
+      status,
+      zone,
+      ammonia: {
+        read: value,
+        adjusted,
+        factor: Math.round(factor * 100) / 100,
+        ph: ph ?? AMMONIA_BASE.ph,
+        tempC: t ?? AMMONIA_BASE.tempC,
+        phAssumed: ph == null,
+        tempAssumed: t == null,
+      },
+    };
+  }
+  const status = statusOf(value, p.min, p.max);
+  if (p.key === 'NO2' && isMgL(p.unit)) {
+    const sal = sameTest('SAL', readings, params);
+    const danger = value >= ZONE.NO2.danger && sal != null && sal < ZONE.NO2.lowSalinity;
+    const zone: WaterZone = danger ? 'danger' : isOff(status) ? 'act' : value <= ZONE.NO2.good ? 'good' : 'watch';
+    return { status, zone, ammonia: null };
+  }
+  if (p.key === 'PH') {
+    const zone: WaterZone = value <= ZONE.PH.dangerLow || value >= ZONE.PH.dangerHigh ? 'danger' : isOff(status) ? 'act' : 'good';
+    return { status, zone, ammonia: null };
+  }
+  return { status, zone: null, ammonia: null };
+}

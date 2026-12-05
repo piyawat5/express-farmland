@@ -6,6 +6,7 @@ import { prisma } from '../lib/prisma';
 import { env } from '../config/env';
 import { AppError, badRequest } from '../lib/http';
 import { getAccess } from './subscription.service';
+import { enabledFeatures } from './features.service';
 import { parseHours } from './reminders/schedule';
 
 // ════════════════════════════════════════════════════════════════════
@@ -177,6 +178,8 @@ export async function getMe(userId: number) {
     ...publicUser(user),
     providers: user.oauthAccounts.map((a) => a.provider),
     access,
+    /** ของใหม่ที่เปิดให้คนนี้แล้ว (สวิตช์ "แอดมินก่อน" · docs/beginner-plan.md ข้อ 9) */
+    features: await enabledFeatures(user.role),
   };
 }
 
