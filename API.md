@@ -63,6 +63,7 @@ redirect URI ที่ต้องลงทะเบียนในแต่ล�
 | GET | `/announcements` | (P8) ประกาศที่กำลังแสดง ใหม่สุดก่อน `[{ id, kind 'MUST_READ'\|'GENERAL', title, body, linkUrl, startsAt, expiresAt, acked }]` |
 | POST | `/announcements/:id/ack` | รับทราบ (ต้องรู้) / ปิดการ์ด (ทั่วไป) → 204 · กดซ้ำได้ |
 | GET | `/learn/videos` | (P8) `{ [เรื่องสอน]: url }` — ลิงก์คลิปสอนที่แอดมินใส่ |
+| GET | `/learn/content` | (L1) `{ videos, published: string[] }` · `published` = key บทความศูนย์การเรียนรู้ที่เผยแพร่แล้ว (ตัวบทความอยู่ที่หน้าเว็บ `content/learn` · ไม่อยู่ในรายการ = ร่าง หน้าเว็บโชว์เฉพาะแอดมิน) |
 
 แจ้งปัญหา/ประกาศ/คลิปอยู่ชั้นนี้ (ยังไม่จ่ายก็แจ้งปัญหาได้) · สถานะเรื่องที่แจ้ง: `RECEIVED` รับเรื่องแล้ว · `FIXING` กำลังแก้ · `FIXED` แก้แล้ว · `NEED_INFO` ขอข้อมูลเพิ่ม
 
@@ -96,7 +97,8 @@ key ที่มีตอนนี้: `bug_reply` (P8 · `community`, `communit
 | GET/POST | `/admin/announcements` | (P8) GET = ทุกประกาศ + `ackCount`(นับแค่ลูกค้า) + `state 'SCHEDULED'\|'ACTIVE'\|'EXPIRED'` · POST `{ kind, title, body, linkUrl?(http/https), startsAt?(ว่าง=ทันที), expiresAt?(ว่าง=ไม่หมด) }` · แอดมินที่ประกาศ = รับทราบแล้ว (ไม่เด้งใส่ตัวเอง) · หมดอายุก่อนเริ่ม = 400 |
 | PATCH/DELETE | `/admin/announcements/:id` | แก้/ลบ |
 | POST | `/admin/announcements/:id/reset-acks` | ล้างการรับทราบของลูกค้า → ป๊อปอัป/การ์ดกลับมาอีกรอบ |
-| GET/PUT | `/admin/content` | (P8) `{ nowBuilding: string\|null, videos: { [เรื่องสอน]: url } }` · PUT `videos` = แทนทั้งชุด · ค่า `''` = ลบลิงก์ · key = `[a-z0-9_-]` · ลิงก์ http/https เท่านั้น |
+| GET/PUT | `/admin/content` | (P8) `{ nowBuilding: string\|null, videos: { [เรื่องสอน]: url }, published: string[] }` · PUT `videos` / `published` = แทนทั้งชุด · ค่า `''` = ลบลิงก์ · key = `[a-z0-9_-]` · ลิงก์ http/https เท่านั้น |
+| POST | `/admin/learn/publish` | (L1) `{ key, published: boolean }` → `SiteContent` · เผยแพร่/เก็บเป็นร่างทีละบทความ ไม่ทับบทความอื่น |
 
 ## ฟาร์ม (P2) — ต้องมีสิทธิ์ใช้งาน · เห็นได้เฉพาะของตัวเอง (ของคนอื่น = 404)
 

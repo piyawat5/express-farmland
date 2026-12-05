@@ -23,7 +23,7 @@ export type ShopSettings = {
 };
 
 export const DEFAULT_SHOP: ShopSettings = {
-  shopName: 'ระบบจัดการปู',
+  shopName: 'ทองหลางฟาร์ม',
   promptPayId: null,
   promptPayName: null,
   phone: null,

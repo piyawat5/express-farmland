@@ -59,7 +59,7 @@ export const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 /** กรอบอีเมล v2 (สีหลัก teal เหมือนหน้าเว็บ) — innerHtml ต้อง escape ข้อความผู้ใช้มาแล้ว */
-export function renderEmailHtml(innerHtml: string, heading: string, footer = 'ส่งอัตโนมัติจากระบบจัดการปู · ตั้งเวลาส่ง/ปิดอีเมลได้ที่เมนูบัญชี &amp; การแจ้งเตือน'): string {
+export function renderEmailHtml(innerHtml: string, heading: string, footer = 'ส่งอัตโนมัติจากทองหลางฟาร์ม · ตั้งเวลาส่ง/ปิดอีเมลได้ที่เมนูบัญชี &amp; การแจ้งเตือน'): string {
   return `
   <div style="font-family: Kanit, Tahoma, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto; padding: 16px; background-color: #f0fdfa;">
     <div style="background-color: #ffffff; padding: 24px; border-radius: 14px; border: 1px solid #ccfbf1;">

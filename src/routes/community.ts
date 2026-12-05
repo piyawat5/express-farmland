@@ -13,7 +13,7 @@ import { getContent } from '../services/community/content.service';
 //    /ideas          ชั้น "มีสิทธิ์ใช้งาน"   ไอเดีย + ❤
 //    /bugs           ชั้น "ล็อกอินแล้ว"     แจ้งปัญหา (คนที่ยังไม่ได้จ่ายก็แจ้งได้ — แผนข้อ 2)
 //    /announcements  ชั้น "ล็อกอินแล้ว"     ประกาศ + รับทราบ
-//    /learn          ชั้น "ล็อกอินแล้ว"     ลิงก์คลิปสอน
+//    /learn          ชั้น "ล็อกอินแล้ว"     ลิงก์คลิปสอน + บทความที่เผยแพร่ (L1)
 // ════════════════════════════════════════════════════════════════════
 
 /** รูปต้องมาจากที่เก็บรูปของระบบ (POST /uploads/image) — กันลิงก์รูปจากที่อื่นโผล่ในหลังบ้าน */
@@ -163,13 +163,22 @@ announcementRouter.post(
   }),
 );
 
-// ── สอนใช้งาน ─────────────────────────────────────────────────────────
+// ── สอนใช้งาน / ศูนย์การเรียนรู้ ─────────────────────────────────────────────────────────
 export const learnRouter = Router();
 
 learnRouter.get(
   '/videos',
   asyncHandler(async (_req, res) => {
     res.json((await getContent()).videos);
+  }),
+);
+
+// ศูนย์การเรียนรู้ (L1): ลิงก์คลิป + key บทความที่เผยแพร่แล้ว (ตัวบทความอยู่ที่หน้าเว็บ)
+learnRouter.get(
+  '/content',
+  asyncHandler(async (_req, res) => {
+    const { videos, published } = await getContent();
+    res.json({ videos, published });
   }),
 );
 

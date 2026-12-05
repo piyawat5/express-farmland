@@ -9,7 +9,7 @@ import { getShopSettings, updateShopSettings } from '../services/settings.servic
 import * as ideas from '../services/community/idea.service';
 import * as bugs from '../services/community/bug.service';
 import * as news from '../services/community/announcement.service';
-import { getContent, updateContent } from '../services/community/content.service';
+import { getContent, setPublished, updateContent } from '../services/community/content.service';
 import { flag, httpUrl, ideaStatus, photosBody } from './community';
 
 // ════════════════════════════════════════════════════════════════════
@@ -335,7 +335,9 @@ router.post(
   }),
 );
 
-// ── เนื้อหา: "ตอนนี้กำลังพัฒนา" + ลิงก์คลิปสอน (P8) ────────────────────
+// ── เนื้อหา: "ตอนนี้กำลังพัฒนา" + ลิงก์คลิปสอน (P8) + บทความที่เผยแพร่ (L1) ──
+
+const articleKey = z.string().regex(/^[a-z0-9_-]{1,40}$/);
 
 router.get(
   '/content',
@@ -351,10 +353,21 @@ router.put(
       nowBuilding: z.string().trim().max(200).nullable().optional(),
       // { [เรื่องสอน]: ลิงก์ } — ค่าว่าง = ลบลิงก์เรื่องนั้น
       videos: z.record(z.string().regex(/^[a-z0-9_-]{1,40}$/), z.union([httpUrl, z.literal('')])).optional(),
+      // key บทความที่เผยแพร่แล้ว (แทนทั้งชุด)
+      published: z.array(articleKey).max(200).optional(),
     }),
   }),
   asyncHandler(async (req, res) => {
     res.json(await updateContent(req.body));
+  }),
+);
+
+// เผยแพร่/เก็บเป็นร่าง ทีละบทความ (L1 · ปุ่มในหน้าบทความ)
+router.post(
+  '/learn/publish',
+  validate({ body: z.object({ key: articleKey, published: z.boolean() }) }),
+  asyncHandler(async (req, res) => {
+    res.json(await setPublished(req.body.key, req.body.published));
   }),
 );
 

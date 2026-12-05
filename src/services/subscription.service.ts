@@ -427,7 +427,7 @@ export async function approveSlip(id: number, adminId: number, note?: string | n
       : 'ใช้ได้ตลอดไป';
     await sendNotificationEmail({
       to,
-      subject: 'เปิดใช้งานระบบจัดการปูแล้ว 🎉',
+      subject: 'เปิดใช้งานทองหลางฟาร์มแล้ว 🎉',
       heading: 'เปิดใช้งานแล้ว',
       content: `ได้รับการชำระเงินแล้ว (${result.sub.plan?.name ?? 'แพ็กเกจ'})\n${until}\n\nเข้าใช้งานได้ทันทีครับ`,
     });
