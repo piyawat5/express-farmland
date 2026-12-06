@@ -88,7 +88,7 @@ key ที่มีตอนนี้: `bug_reply` (P8 · `community`, `communit
 | POST | `/admin/slips/:id/reject` | `{ reason }` (บังคับ — ลูกค้าเห็น) |
 | GET/POST | `/admin/plans` | `{ code, name, description?, priceTHB, durationDays?(null=ซื้อขาด), active?, sortOrder? }` |
 | PATCH/DELETE | `/admin/plans/:id` | ลบได้เฉพาะแพ็กเกจที่ยังไม่มีคนใช้ (ที่ใช้แล้วให้ `active:false`) |
-| GET | `/admin/features` | สวิตช์ของใหม่ `[{ key, label, mode 'off'\|'admin'\|'all' }]` · ยังไม่เคยตั้ง = `admin` (เห็นแค่แอดมิน) · ตอนนี้มี `water_v2` (ค่าน้ำแบบใหม่) · `egg_compare` (เทียบรูปส่องไข่) · `tips` (ป๊อปอัปปูตาย + การ์ดแนะนำ L3) · `starter` (แผนอาหารเริ่มต้น + ขั้นตรวจครั้งแรก L4) |
+| GET | `/admin/features` | สวิตช์ของใหม่ `[{ key, label, mode 'off'\|'admin'\|'all' }]` · ยังไม่เคยตั้ง = `admin` (เห็นแค่แอดมิน) · ตอนนี้มี `water_v2` (ค่าน้ำแบบใหม่) · `egg_compare` (เทียบรูปส่องไข่) · `tips` (ป๊อปอัปปูตาย + การ์ดแนะนำ L3) · `starter` (แผนอาหารเริ่มต้น + ขั้นตรวจครั้งแรก L4) · `tips_history` (การ์ดแนะนำจากข้อมูลย้อนหลัง L5) |
 | PUT | `/admin/features` | `{ [key]: 'off'\|'admin'\|'all' }` (ส่งเฉพาะตัวที่เปลี่ยน · key ที่ไม่รู้จัก = 400) → รายการเดียวกับ GET · มีผลกับคนอื่นภายใน 30 วิ (cache) · หน้าเว็บของคนที่เปิดค้างไว้เห็นตอนโหลด `/auth/me` ใหม่ |
 | GET/PUT | `/admin/settings` | ตั้งค่าร้าน · `promptPayId` = เบอร์ 10 หลัก หรือเลขบัตร 13 หลัก · ลิงก์ใส่ `''` = ลบ · `trialDays` 0–90 (ค่าเริ่มต้น 14 · 0 = ปิดทดลองใช้ฟรี) |
 | GET | `/admin/bugs?status=OPEN\|RECEIVED\|FIXING\|FIXED\|NEED_INFO&unread=1&skip&take` | (P8) `{ total, counts{สถานะ: n}, unread, items: [BugRow + user{id,name,email}] }` · ยังไม่อ่านขึ้นก่อน · `OPEN` = ยังไม่แก้ |
@@ -149,12 +149,25 @@ key ที่มีตอนนี้: `bug_reply` (P8 · `community`, `communit
 | GET | `/egg-ai` | `{ enabled }` — ไม่มี `ANTHROPIC_API_KEY`/Cloudinary = `false` (หน้าเว็บซ่อนปุ่ม) |
 | POST | `/egg-ai/estimate` | `{ imageUrl(ต้องเป็นรูปบน Cloudinary ของเรา), crabId?(ปูไข่ของเราเท่านั้น) }` → `{ usable, pct, confidence, reason, referenceCount, previousPct, model }` · 503 = ปิดอยู่ · 502 = key ผิด/AI มีปัญหา (โชว์ข้อความ) · จำกัด 60 ครั้ง/10 นาที |
 
-## การ์ดแนะนำ (L3) — `/tips` · ต้องมีสิทธิ์ใช้งาน · สวิตช์ `tips` ปิดสำหรับคนนี้ = `[]`
-ความรู้ที่ผู้ใช้ปิดได้ **แยกจาก ⚠** (⚠ = งานที่ต้องทำ) · ปิดแล้วหน้าเว็บจำใน `uiPrefs.tips { [id]: 'YYYY-MM-DD' }` (`PATCH /auth/me/prefs`) · `id` ผูกกับระบบ/ล็อต → ล็อตใหม่ = การ์ดใหม่ · ข้อความอยู่หน้าเว็บ `content/tips.ts` · เกณฑ์อยู่ `services/learn/rules.ts`
+## การ์ดแนะนำ (L3 + L5) — `/tips` · ต้องมีสิทธิ์ใช้งาน · ระบบแรก/ล็อตแรก = สวิตช์ `tips` · ตัวตรวจย้อนหลัง = สวิตช์ `tips_history` (ปิดทั้งคู่ = `[]`)
+ความรู้ที่ผู้ใช้ปิดได้ **แยกจาก ⚠** (⚠ = งานที่ต้องทำ) · ปิดแล้วหน้าเว็บจำใน `uiPrefs.tips { [id]: 'YYYY-MM-DD' }` (`PATCH /auth/me/prefs`) · `id` ผูกกับระบบ/ล็อต → ล็อตใหม่ = การ์ดใหม่ · ข้อความอยู่หน้าเว็บ `content/tips.ts` · เกณฑ์อยู่ `services/learn/rules.ts` · ตัวตรวจ L5 อยู่ `lib/tipDetect.ts` (pure · สำเนาที่หน้าเว็บ)
 
 | Method | Path | หมายเหตุ |
 |---|---|---|
-| GET | `/tips` | `[{ id, key, systemIds, facts }]` · `new-system` (`id "new-system:<systemId>"`) = ระบบแรกของฟาร์ม อายุ < 42 วัน `facts { ageDays }` · `new-lot` (`id "new-lot:<lotId>"`) = 2 ล็อตแรกของฟาร์ม รับเข้าไม่เกิน 7 วัน และมีปูแล้ว `facts { days, count }` · `systemIds` = ระบบที่มีปูของล็อตนั้น (หน้าเว็บโชว์ตามระบบที่เลือก) |
+| GET | `/tips` | `[{ id, key, systemIds, crabIds?, facts }]` · `new-system` (`id "new-system:<systemId>"`) = ระบบแรกของฟาร์ม อายุ < 42 วัน `facts { ageDays }` · `new-lot` (`id "new-lot:<lotId>"`) = 2 ล็อตแรกของฟาร์ม รับเข้าไม่เกิน 7 วัน และมีปูแล้ว `facts { days, count }` · `systemIds` = ระบบที่มีปูของล็อตนั้น (หน้าเว็บโชว์ตามระบบที่เลือก) · **L5** ดูตารางถัดไป |
+
+**L5 ตัวตรวจย้อนหลัง** (สวิตช์ `tips_history`) · `id "<key>:<ระบบหรือปู>:<จุดเริ่มเหตุการณ์>"` → เงื่อนไขยังจริงต่อเนื่อง = id เดิม (ซ่อนแล้วไม่ขึ้น) · หายแล้วกลับมาใหม่ = id ใหม่ · **ซ่อนเรื่องเดียวกัน (ระบบ/ปูเดียวกัน) ไปไม่ถึง 14 วัน = backend ไม่ส่งเหตุการณ์ใหม่** (อ่าน `uiPrefs.tips`) · การ์ดเรื่องค่าน้ำใช้ผลวัดไม่เก่ากว่า 14 วัน · เรื่องการกินใช้รอบที่ปิดแล้ว (`DONE`) ไม่เก่ากว่า 7 วัน และไม่นับปูที่รับเข้ามาไม่ถึง 3 วัน
+
+| key | เงื่อนไข | id (จุดเริ่ม) | facts |
+|---|---|---|---|
+| `water-stale` | ระบบที่มีปู ผลวัดล่าสุดเก่ากว่า 7 วัน (ยังไม่เคยวัด = ไม่ขึ้น ⚠ ดูแล) | ระบบ:ผลวัดล่าสุด | `days` |
+| `alk-low` | อัลคาไลน์ต่ำกว่าเกณฑ์ 2 ครั้งที่วัดติดกัน | ระบบ:ครั้งแรกที่ต่ำ | `times value min unit` |
+| `ph-swing` · `salinity-swing` · `temp-swing` | ค่าเปลี่ยนจากครั้งก่อน ≥ 0.5 / 3 ppt / 3 °C และครั้งก่อนห่างไม่เกิน 7 วัน (ความเค็มต้องหน่วย ppt · อุณหภูมิ °C) | ระบบ:ครั้งล่าสุด | `from to delta days unit` |
+| `cycling` | ระบบอายุ < 42 วัน แอมโมเนีย/ไนไตรท์เกินเกณฑ์ (แอมโมเนียคิดตาม pH ถ้าสวิตช์ `water_v2` เปิด) | ระบบ:ครั้งแรกที่เกิน | `ageDays names` |
+| `mineral-low` | Mg หรือ Ca ต่ำกว่าเกณฑ์ | ระบบ:ครั้งแรกที่ต่ำ | `names` |
+| `group-refuse` | รอบเดียวกันไม่กิน ≥ 30% ของปูที่นับ และ ≥ 2 ตัว | ระบบ:รอบแรกที่เป็น | `none total pct rounds` |
+| `crab-refuse` | ตัวเดียว (ยังไม่ตาย) ไม่กิน 3 รอบติด · มี `crabIds` | ปู:รอบแรกที่ไม่กิน | `rounds name box` |
+| `egg-stall` | ปูไข่ (ยังไม่ตาย) % ไข่ไม่มากกว่ารอบก่อน 3 รอบเช็คติด · ห่าง ≥ 14 วัน · ล่าสุด < 80% · มี `crabIds` | ปู:รอบเช็คแรกของช่วง | `checks pct days name box` |
 
 ## แจ้งเตือน (P3) — `/reminders` · ต้องมีสิทธิ์ใช้งาน · ของคนอื่น = 404
 
