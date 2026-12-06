@@ -42,18 +42,16 @@ export const overridesOf = (days: { date: string; skip: boolean; itemId: number 
 
 /**
  * แผนเริ่มต้นตอนสร้างระบบ (L4 · docs/beginner-plan.md ข้อ 7 · สวิตช์ starter)
- * วันเว้นวัน 18:00 · สลับหอย/ปลา · 1 ชิ้นต่อตัว (หอย 1 ชิ้น ~33 ก. ≈ 10% ของปู 330 ก.)
+ * วันเว้นวัน 18:00 · ปลาอย่างเดียว (ผู้ใช้เปลี่ยนจากหอยสลับปลา 2026-12-07) · 1 ชิ้นต่อตัว
  * ⚠️ ต้องตรงกับหน้าเว็บ `lib/feed.ts DEFAULT_PLAN` + `api/mock/feed.ts`
  */
-export const DEFAULT_PLAN = { onDays: 1, offDays: 1, timeOfDay: '18:00', first: 'หอย', second: 'ปลา', piecesPerCrab: 1 } as const;
+export const DEFAULT_PLAN = { onDays: 1, offDays: 1, timeOfDay: '18:00', item: 'ปลา', piecesPerCrab: 1 } as const;
 
-/** อาหารของแผนเริ่มต้น: หอย + ปลา ตามชื่อ · ไม่มี (เปลี่ยนชื่อ/ปิดไว้) = 2 อย่างแรกที่ยังใช้ · ไม่มีอาหารเลย = null (⚠ ตั้งแผนเหมือนเดิม) */
+/** อาหารของแผนเริ่มต้น: ปลาตามชื่อ · ไม่มี (เปลี่ยนชื่อ/ปิดไว้) = อย่างแรกที่ยังใช้ · ไม่มีอาหารเลย = null (⚠ ตั้งแผนเหมือนเดิม) · altItemId null เสมอ = SINGLE */
 export function pickDefaultItems(items: { id: number; name: string }[]) {
-  const by = (n: string) => items.find((i) => i.name.trim() === n);
-  const first = by(DEFAULT_PLAN.first) ?? items[0];
-  if (!first) return null;
-  const second = by(DEFAULT_PLAN.second) ?? items.find((i) => i.id !== first.id);
-  return { itemId: first.id, altItemId: second && second.id !== first.id ? second.id : null };
+  const item = items.find((i) => i.name.trim() === DEFAULT_PLAN.item) ?? items[0];
+  if (!item) return null;
+  return { itemId: item.id, altItemId: null as number | null };
 }
 
 /** สร้างแผนเริ่มต้นใน transaction ของการสร้างระบบ (ต้องเรียก ensureFeedItems ก่อนเปิด transaction) */
