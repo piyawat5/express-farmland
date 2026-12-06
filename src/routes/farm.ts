@@ -10,6 +10,7 @@ import * as lots from '../services/farm/lot.service';
 import * as crabs from '../services/farm/crab.service';
 import * as eggAi from '../services/farm/eggEstimate.service';
 import * as history from '../services/farm/history.service';
+import * as tips from '../services/learn/tips.service';
 
 // ════════════════════════════════════════════════════════════════════
 //  ฟาร์ม (P2) — ระบบปู · คู่ค้า · ล็อต · ปู · การเช็คปู · AI % ไข่
@@ -290,6 +291,15 @@ crabRouter.post(
   validate({ params: id(), body: z.object({ dead: z.boolean(), diedAt: z.coerce.date().optional() }) }),
   asyncHandler(async (req, res) => {
     res.json(serialize(await crabs.setCrabDead(req.user!, Number(req.params.id), req.body.dead, req.body.diedAt)));
+  }),
+);
+
+/** ข้อมูลประกอบป๊อปอัปปูตาย (L3): วันที่รับเข้า · ค่าน้ำล่าสุดที่หลุด · ตายในระบบเดียวกันกี่ตัวใน 3 วัน */
+crabRouter.get(
+  '/:id/death-facts',
+  validate({ params: id() }),
+  asyncHandler(async (req, res) => {
+    res.json(serialize(await tips.deathFacts(req.user!, Number(req.params.id))));
   }),
 );
 

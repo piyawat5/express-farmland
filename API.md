@@ -88,7 +88,7 @@ key ที่มีตอนนี้: `bug_reply` (P8 · `community`, `communit
 | POST | `/admin/slips/:id/reject` | `{ reason }` (บังคับ — ลูกค้าเห็น) |
 | GET/POST | `/admin/plans` | `{ code, name, description?, priceTHB, durationDays?(null=ซื้อขาด), active?, sortOrder? }` |
 | PATCH/DELETE | `/admin/plans/:id` | ลบได้เฉพาะแพ็กเกจที่ยังไม่มีคนใช้ (ที่ใช้แล้วให้ `active:false`) |
-| GET | `/admin/features` | สวิตช์ของใหม่ `[{ key, label, mode 'off'\|'admin'\|'all' }]` · ยังไม่เคยตั้ง = `admin` (เห็นแค่แอดมิน) · ตอนนี้มี `water_v2` (ค่าน้ำแบบใหม่) · `egg_compare` (เทียบรูปส่องไข่) |
+| GET | `/admin/features` | สวิตช์ของใหม่ `[{ key, label, mode 'off'\|'admin'\|'all' }]` · ยังไม่เคยตั้ง = `admin` (เห็นแค่แอดมิน) · ตอนนี้มี `water_v2` (ค่าน้ำแบบใหม่) · `egg_compare` (เทียบรูปส่องไข่) · `tips` (ป๊อปอัปปูตาย + การ์ดแนะนำ L3) |
 | PUT | `/admin/features` | `{ [key]: 'off'\|'admin'\|'all' }` (ส่งเฉพาะตัวที่เปลี่ยน · key ที่ไม่รู้จัก = 400) → รายการเดียวกับ GET · มีผลกับคนอื่นภายใน 30 วิ (cache) · หน้าเว็บของคนที่เปิดค้างไว้เห็นตอนโหลด `/auth/me` ใหม่ |
 | GET/PUT | `/admin/settings` | ตั้งค่าร้าน · `promptPayId` = เบอร์ 10 หลัก หรือเลขบัตร 13 หลัก · ลิงก์ใส่ `''` = ลบ · `trialDays` 0–90 (ค่าเริ่มต้น 14 · 0 = ปิดทดลองใช้ฟรี) |
 | GET | `/admin/bugs?status=OPEN\|RECEIVED\|FIXING\|FIXED\|NEED_INFO&unread=1&skip&take` | (P8) `{ total, counts{สถานะ: n}, unread, items: [BugRow + user{id,name,email}] }` · ยังไม่อ่านขึ้นก่อน · `OPEN` = ยังไม่แก้ |
@@ -133,6 +133,7 @@ key ที่มีตอนนี้: `bug_reply` (P8 · `community`, `communit
 | GET | `/crabs/:id` | รายละเอียด + `checks[]` (ใหม่สุดก่อน) + `lot` + `box` + `system` + `soldAt` + `sale:{id,no,status,customer} \| null` (P6) · ⚠️ route `/crabs/history` `/crabs/compare` ต้องอยู่ก่อน `/:id` |
 | PATCH | `/crabs/:id` | `{ name?, type?, sex?, grade?, cableTieColor?, note?, boxId?(ย้ายกล่อง), lotId?(ย้ายล็อต) }` |
 | POST | `/crabs/:id/dead` | `{ dead: boolean, diedAt? }` — ปูตาย / กดผิดเอากลับ · **ปูในใบจอง/ใบขาย = 400** ("ปูตัวนี้จองไว้ในใบที่ 3 — … เอาออกจากใบก่อน") — ลบ / ย้ายข้ามระบบ ก็เช่นกัน |
+| GET | `/crabs/:id/death-facts` | ป๊อปอัปปูตาย (L3) `{ crabId, crabName, dead, systemId, systemName, daysSinceIntake, systemAgeDays, lastWaterTestDaysAgo (null = ไม่เคยวัด), outOfRange: [{ key, name, status LOW\|HIGH, danger }] (ค่าล่าสุดที่รู้ ชุดเดียวกับ `/water/summary`), deadInSystem3d (ตายในระบบเดียวกัน วันนี้ + 2 วันก่อน รวมตัวนี้), flags: { cluster (≥ 2 ตัว), recentIntake (≤ 7 วันหลังรับเข้า), newSystem (ระบบอายุ < 42 วัน), waterStale (ไม่เคยวัด/เกิน 3 วัน) }, clusterDays }` · เกณฑ์อยู่ `services/learn/rules.ts` · ข้อความ/การเรียงสาเหตุอยู่หน้าเว็บ `content/tips.ts` |
 | DELETE | `/crabs/:id` | ลบเพราะบันทึกผิด (ซ่อน) + แบ่งต้นทุนล็อตใหม่ |
 | POST | `/crabs/:id/checks` | **"เช็ควันนี้"** = เพิ่มรอบใหม่เสมอ · body = CheckInput |
 | PATCH | `/crab-checks/:id` | **"แก้รอบนี้"** (ส่งเฉพาะช่องที่แก้) |
@@ -147,6 +148,13 @@ key ที่มีตอนนี้: `bug_reply` (P8 · `community`, `communit
 |---|---|---|
 | GET | `/egg-ai` | `{ enabled }` — ไม่มี `ANTHROPIC_API_KEY`/Cloudinary = `false` (หน้าเว็บซ่อนปุ่ม) |
 | POST | `/egg-ai/estimate` | `{ imageUrl(ต้องเป็นรูปบน Cloudinary ของเรา), crabId?(ปูไข่ของเราเท่านั้น) }` → `{ usable, pct, confidence, reason, referenceCount, previousPct, model }` · 503 = ปิดอยู่ · 502 = key ผิด/AI มีปัญหา (โชว์ข้อความ) · จำกัด 60 ครั้ง/10 นาที |
+
+## การ์ดแนะนำ (L3) — `/tips` · ต้องมีสิทธิ์ใช้งาน · สวิตช์ `tips` ปิดสำหรับคนนี้ = `[]`
+ความรู้ที่ผู้ใช้ปิดได้ **แยกจาก ⚠** (⚠ = งานที่ต้องทำ) · ปิดแล้วหน้าเว็บจำใน `uiPrefs.tips { [id]: 'YYYY-MM-DD' }` (`PATCH /auth/me/prefs`) · `id` ผูกกับระบบ/ล็อต → ล็อตใหม่ = การ์ดใหม่ · ข้อความอยู่หน้าเว็บ `content/tips.ts` · เกณฑ์อยู่ `services/learn/rules.ts`
+
+| Method | Path | หมายเหตุ |
+|---|---|---|
+| GET | `/tips` | `[{ id, key, systemIds, facts }]` · `new-system` (`id "new-system:<systemId>"`) = ระบบแรกของฟาร์ม อายุ < 42 วัน `facts { ageDays }` · `new-lot` (`id "new-lot:<lotId>"`) = 2 ล็อตแรกของฟาร์ม รับเข้าไม่เกิน 7 วัน และมีปูแล้ว `facts { days, count }` · `systemIds` = ระบบที่มีปูของล็อตนั้น (หน้าเว็บโชว์ตามระบบที่เลือก) |
 
 ## แจ้งเตือน (P3) — `/reminders` · ต้องมีสิทธิ์ใช้งาน · ของคนอื่น = 404
 

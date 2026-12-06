@@ -11,6 +11,7 @@ import { prisma } from '../lib/prisma';
 export const FEATURES = {
   water_v2: 'ค่าน้ำแบบใหม่: pH 7.7-8.3 · แอมโมเนียคิดคู่กับ pH · วัดอุณหภูมิ · แถบสีตามการ์ด MONITOR · เตือนเมื่ออันตราย',
   egg_compare: 'เทียบรูปส่องไข่ข้างช่อง % ไข่',
+  tips: 'ป๊อปอัปตอนบันทึกปูตาย (ต้องทำอะไร · สาเหตุที่น่าจะเป็น) + การ์ดแนะนำระบบแรก/ล็อตแรก',
 } as const;
 
 export type FeatureKey = keyof typeof FEATURES;

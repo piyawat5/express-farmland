@@ -13,6 +13,7 @@ import { waterRouter } from './water';
 import { ledgerRouter, saleRouter } from './sales';
 import { announcementRouter, bugRouter, ideaRouter, learnRouter } from './community';
 import villageRouter from './village';
+import { tipsRouter } from './tips';
 import { markDirty } from '../services/reminders/task.service';
 
 // ════════════════════════════════════════════════════════════════════
@@ -68,5 +69,7 @@ api.use('/ledger', ledgerRouter);
 api.use('/ideas', ideaRouter);
 // หมู่บ้านฟาร์ม (P9)
 api.use('/village', villageRouter);
+// การ์ดแนะนำ (L3 · ความรู้ แยกจาก ⚠ ที่เป็นงานต้องทำ)
+api.use('/tips', tipsRouter);
 
 export default api;
