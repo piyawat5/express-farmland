@@ -257,6 +257,8 @@ model CrabSystem {
   waterLiters Int?
   /// ตรวจ/ใส่ค่าน้ำมาตรฐานแล้วเมื่อไร — null = ระบบเก่าที่ยังไม่เคยตรวจ (เปิดหน้าน้ำครั้งแรก: ถ้ายังไม่ได้ตั้งอะไรเลย ใส่ค่ามาตรฐานให้)
   waterDefaultsAt DateTime?
+  /// L4: เกณฑ์ค่าน้ำมาตรฐานที่ระบบตั้งให้ตอนสร้าง ยังไม่ได้กด "ใช้เกณฑ์นี้" (false = ผู้ใช้ตรวจแล้ว / ระบบเดิม / สร้างตอนสวิตช์ starter ปิด)
+  waterConfirmNeeded Boolean @default(false)
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
@@ -635,6 +637,8 @@ model FeedingPlan {
   altItem       FeedItem?   @relation("PlanAltItem", fields: [altItemId], references: [id], onDelete: SetNull)
   altItemId     Int?
   piecesPerCrab Decimal     @default(1) @db.Decimal(4, 1)
+  /// L4: แผนเริ่มต้นที่ระบบตั้งให้ตอนสร้างระบบ ยังไม่ได้กด "ใช้แผนนี้" (บันทึกแผนครั้งไหนก็ตาม = false)
+  confirmNeeded Boolean     @default(false)
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 

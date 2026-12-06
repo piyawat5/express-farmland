@@ -40,6 +40,45 @@ export function dayPlan(plan: PlanLike, overrides: Map<string, DayOverride>, day
 export const overridesOf = (days: { date: string; skip: boolean; itemId: number | null }[]) =>
   new Map(days.map((d) => [d.date, { skip: d.skip, itemId: d.itemId }]));
 
+/**
+ * แผนเริ่มต้นตอนสร้างระบบ (L4 · docs/beginner-plan.md ข้อ 7 · สวิตช์ starter)
+ * วันเว้นวัน 18:00 · สลับหอย/ปลา · 1 ชิ้นต่อตัว (หอย 1 ชิ้น ~33 ก. ≈ 10% ของปู 330 ก.)
+ * ⚠️ ต้องตรงกับหน้าเว็บ `lib/feed.ts DEFAULT_PLAN` + `api/mock/feed.ts`
+ */
+export const DEFAULT_PLAN = { onDays: 1, offDays: 1, timeOfDay: '18:00', first: 'หอย', second: 'ปลา', piecesPerCrab: 1 } as const;
+
+/** อาหารของแผนเริ่มต้น: หอย + ปลา ตามชื่อ · ไม่มี (เปลี่ยนชื่อ/ปิดไว้) = 2 อย่างแรกที่ยังใช้ · ไม่มีอาหารเลย = null (⚠ ตั้งแผนเหมือนเดิม) */
+export function pickDefaultItems(items: { id: number; name: string }[]) {
+  const by = (n: string) => items.find((i) => i.name.trim() === n);
+  const first = by(DEFAULT_PLAN.first) ?? items[0];
+  if (!first) return null;
+  const second = by(DEFAULT_PLAN.second) ?? items.find((i) => i.id !== first.id);
+  return { itemId: first.id, altItemId: second && second.id !== first.id ? second.id : null };
+}
+
+/** สร้างแผนเริ่มต้นใน transaction ของการสร้างระบบ (ต้องเรียก ensureFeedItems ก่อนเปิด transaction) */
+export async function createDefaultPlan(tx: Prisma.TransactionClient, ownerId: number, systemId: number, now = new Date()) {
+  const items = await tx.feedItem.findMany({ where: { ownerId, active: true }, orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], select: { id: true, name: true } });
+  const pick = pickDefaultItems(items);
+  if (!pick) return null;
+  return tx.feedingPlan.create({
+    data: {
+      ownerId,
+      systemId,
+      onDays: DEFAULT_PLAN.onDays,
+      offDays: DEFAULT_PLAN.offDays,
+      anchorDate: startOfLocalDay(now),
+      timeOfDay: DEFAULT_PLAN.timeOfDay,
+      pattern: pick.altItemId ? 'ALTERNATE' : 'SINGLE',
+      itemId: pick.itemId,
+      altItemId: pick.altItemId,
+      piecesPerCrab: DEFAULT_PLAN.piecesPerCrab,
+      confirmNeeded: true,
+    },
+    select: { id: true },
+  });
+}
+
 const PLAN_SELECT = {
   id: true,
   systemId: true,
@@ -52,6 +91,7 @@ const PLAN_SELECT = {
   itemId: true,
   altItemId: true,
   piecesPerCrab: true,
+  confirmNeeded: true,
   createdAt: true,
 } satisfies Prisma.FeedingPlanSelect;
 
@@ -125,6 +165,8 @@ export async function savePlan(user: AuthUser, input: PlanInput) {
     itemId: input.itemId,
     altItemId: input.pattern === 'ALTERNATE' ? input.altItemId! : null,
     piecesPerCrab: input.piecesPerCrab,
+    // บันทึกแผนเอง (รวมกด "ใช้แผนนี้" ของแผนเริ่มต้น) = ตรวจแล้ว
+    confirmNeeded: false,
   };
   await prisma.feedingPlan.upsert({
     where: { systemId: input.systemId },

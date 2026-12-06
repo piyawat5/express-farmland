@@ -88,7 +88,7 @@ key ที่มีตอนนี้: `bug_reply` (P8 · `community`, `communit
 | POST | `/admin/slips/:id/reject` | `{ reason }` (บังคับ — ลูกค้าเห็น) |
 | GET/POST | `/admin/plans` | `{ code, name, description?, priceTHB, durationDays?(null=ซื้อขาด), active?, sortOrder? }` |
 | PATCH/DELETE | `/admin/plans/:id` | ลบได้เฉพาะแพ็กเกจที่ยังไม่มีคนใช้ (ที่ใช้แล้วให้ `active:false`) |
-| GET | `/admin/features` | สวิตช์ของใหม่ `[{ key, label, mode 'off'\|'admin'\|'all' }]` · ยังไม่เคยตั้ง = `admin` (เห็นแค่แอดมิน) · ตอนนี้มี `water_v2` (ค่าน้ำแบบใหม่) · `egg_compare` (เทียบรูปส่องไข่) · `tips` (ป๊อปอัปปูตาย + การ์ดแนะนำ L3) |
+| GET | `/admin/features` | สวิตช์ของใหม่ `[{ key, label, mode 'off'\|'admin'\|'all' }]` · ยังไม่เคยตั้ง = `admin` (เห็นแค่แอดมิน) · ตอนนี้มี `water_v2` (ค่าน้ำแบบใหม่) · `egg_compare` (เทียบรูปส่องไข่) · `tips` (ป๊อปอัปปูตาย + การ์ดแนะนำ L3) · `starter` (แผนอาหารเริ่มต้น + ขั้นตรวจครั้งแรก L4) |
 | PUT | `/admin/features` | `{ [key]: 'off'\|'admin'\|'all' }` (ส่งเฉพาะตัวที่เปลี่ยน · key ที่ไม่รู้จัก = 400) → รายการเดียวกับ GET · มีผลกับคนอื่นภายใน 30 วิ (cache) · หน้าเว็บของคนที่เปิดค้างไว้เห็นตอนโหลด `/auth/me` ใหม่ |
 | GET/PUT | `/admin/settings` | ตั้งค่าร้าน · `promptPayId` = เบอร์ 10 หลัก หรือเลขบัตร 13 หลัก · ลิงก์ใส่ `''` = ลบ · `trialDays` 0–90 (ค่าเริ่มต้น 14 · 0 = ปิดทดลองใช้ฟรี) |
 | GET | `/admin/bugs?status=OPEN\|RECEIVED\|FIXING\|FIXED\|NEED_INFO&unread=1&skip&take` | (P8) `{ total, counts{สถานะ: n}, unread, items: [BugRow + user{id,name,email}] }` · ยังไม่อ่านขึ้นก่อน · `OPEN` = ยังไม่แก้ |
@@ -108,7 +108,7 @@ key ที่มีตอนนี้: `bug_reply` (P8 · `community`, `communit
 | Method | Path | หมายเหตุ |
 |---|---|---|
 | GET | `/systems` | `[{ id, name, layout, rows, cols, rowCols(จำนวนกล่องแต่ละชั้น เช่น [9,8,8] \| null = ทุกชั้นเท่ากัน), sortOrder, waterLiters(ลิตร \| null), aliveCrabs }]` |
-| POST | `/systems` | `{ name, layout 'BASKET'\|'CONDO_SINGLE'\|'CONDO_DOUBLE', rows(1–30), cols(1–60), rowCols?(ชั้นละ 1–60 · มี = rows/cols คิดจาก array: rows = ความยาว cols = ค่ามากสุด · ทุกชั้นเท่ากัน = เก็บ null), waterLiters?(10–100,000 ลิตร · ใช้คิดจำนวนสารปรุงน้ำ) }` → สร้างกล่องให้ครบ + **ค่าน้ำมาตรฐาน** (ดูหัวข้อน้ำ) (หน้า-หลัง = 2 ด้าน) รหัส `A1` (A = ชั้นบนสุด) · **หน้า-หลัง: ด้านหลังต่อตัวอักษรจากด้านหน้า** (4 ชั้น: หน้า A-D หลัง E-H) รหัสไม่ซ้ำทั้งระบบ · ชื่อซ้ำกับระบบอื่นของตัวเอง = 400 (ล็อกแถวผู้ใช้ กดสร้างพร้อมกันได้ระบบเดียว) |
+| POST | `/systems` | `{ name, layout 'BASKET'\|'CONDO_SINGLE'\|'CONDO_DOUBLE', rows(1–30), cols(1–60), rowCols?(ชั้นละ 1–60 · มี = rows/cols คิดจาก array: rows = ความยาว cols = ค่ามากสุด · ทุกชั้นเท่ากัน = เก็บ null), waterLiters?(10–100,000 ลิตร · ใช้คิดจำนวนสารปรุงน้ำ) }` → สร้างกล่องให้ครบ + **ค่าน้ำมาตรฐาน** (ดูหัวข้อน้ำ) + สวิตช์ `starter` เปิด: **แผนให้อาหารเริ่มต้น** (ดูหัวข้ออาหาร) และเกณฑ์น้ำรอตรวจ (`WaterState.confirmNeeded`) (หน้า-หลัง = 2 ด้าน) รหัส `A1` (A = ชั้นบนสุด) · **หน้า-หลัง: ด้านหลังต่อตัวอักษรจากด้านหน้า** (4 ชั้น: หน้า A-D หลัง E-H) รหัสไม่ซ้ำทั้งระบบ · ชื่อซ้ำกับระบบอื่นของตัวเอง = 400 (ล็อกแถวผู้ใช้ กดสร้างพร้อมกันได้ระบบเดียว) |
 | PATCH | `/systems/:id` | `{ name?, rows?, cols?, rowCols?(array = ตั้งทีละชั้น · null = ทุกชั้นเท่ากัน rows × cols · ไม่ส่ง = rows/cols เท่าเดิมคงผังเดิม เปลี่ยน rows/cols = ทุกชั้นเท่ากัน), waterLiters?(null = ไม่รู้) }` · **ชั้นไม่เท่ากัน: กล่องที่ขาดอยู่ด้านขวาของชั้น · หน้า-หลังใช้จำนวนต่อชั้นชุดเดียวกันทั้ง 2 ด้าน** (ลูกค้าขอ 2026-12-02) · เปลี่ยนลิตร = `effect` ของกฎใส่สารมาตรฐาน (`auto`) คิดใหม่ · ย่อผังได้เฉพาะเมื่อกล่องที่หายไม่มีปู (400 บอกรหัสกล่อง) · หน้า-หลังเปลี่ยนจำนวนชั้น = รหัสด้านหลังเลื่อนตาม (ปูที่ชื่อยังเป็นรหัสเดิมเปลี่ยนชื่อตาม) · ชื่อซ้ำ = 400 |
 | DELETE | `/systems/:id` | ได้เฉพาะระบบที่ไม่เคยมีปู |
 | GET | `/systems/:id/grid` | `{ system, checkEveryDays(รอบเช็คปูจากแจ้งเตือน · null = ปิดเรื่องนี้ ไม่ขึ้น ⚠), boxes:[{id,side,row,col,code}], crabs:[{id,boxId,name,type,sex,grade,cableTieColor,lastWeightG,lastPct,lastPhotoUrl,lastCheckedAt, lot:{id,receivedAt,costMissing}, sale:{id,no,customer} \| null(P6 ใบจองที่ถือปูตัวนี้ → ป้าย 🔖)}] }` — ปูที่ยังเลี้ยงอยู่เท่านั้น |
@@ -194,6 +194,8 @@ Rule = { id, systemId, kind, defaultKey, locked, title, icon, priority, repeat(+
 **ลืมปิด:** ถึงเวลารอบใหม่แล้วรอบเก่ายังเปิด → ปิดให้เอง (`autoClosed`, `reviewPending`) แล้วถามยืนยัน: `ok` / แก้ย้อนหลัง (PATCH entries) / `not_fed` (รอบเป็น SKIPPED คืนสต็อก ลบผลการกิน)
 ไม่ได้เปิดแอปหลายวัน = เปิดเฉพาะรอบล่าสุด ไม่สร้างรอบย้อนหลัง · ไม่สร้างรอบของเวลาก่อนมีแผน
 
+**แผนเริ่มต้น (L4 · สวิตช์ `starter`):** สร้างระบบ = ได้แผนทันที วันเว้นวัน 18:00 · สลับหอย/ปลา (ตามชื่อ · ไม่มี = 2 อย่างแรกที่ยังใช้ · อย่างเดียว = SINGLE · ไม่มีอาหารเลย = ไม่สร้าง) · 1 ชิ้นต่อตัว · `plan.confirmNeeded = true` จนกว่าจะบันทึกแผน (`PUT /feed/plan` ครั้งไหนก็ตาม = `false`) · ระบบเดิมที่ยังไม่มีแผนไม่สร้างให้ · **ระบบที่ยังไม่มีปูเป็นตัว = ไม่เปิดรอบเอง ไม่ขึ้นงาน "ให้อาหารปู"** (ทุกคน ไม่ขึ้นกับสวิตช์)
+
 | Method | Path | หมายเหตุ |
 |---|---|---|
 | GET | `/feed/items` | `[{ id, name, emoji, unit, qty, stockSet, piecesPerKg(1 กก. กี่ชิ้น · null = ยังไม่เคยซื้อเป็นกิโล), active, sortOrder, forecast: { used, rounds(พออีกกี่รอบ), runsOutOn('YYYY-MM-DD' \| null = พอเกิน 30 วัน), perRound, low(< 2 รอบ) } }]` |
@@ -203,10 +205,10 @@ Rule = { id, systemId, kind, defaultKey, locked, title, icon, priority, repeat(+
 | POST | `/feed/items/:id/count` | `{ qty≥0 }` หรือ `{ kg≥0, piecesPerKg }` นับใหม่ (มีจริงเท่านี้) → 204 · เก็บส่วนต่างเป็น ADJUST |
 | GET | `/feed/items/:id/moves` | 40 รายการล่าสุด `[{ kind 'BUY'\|'USE'\|'ADJUST', qty(±), kg(ซื้อ/นับเป็นกิโล \| null), priceTHB, note, at, round: { feedDate, systemName } \| null }]` · บัญชีลงชื่อ "ซื้อหอย 2 กก." เมื่อซื้อเป็นกิโล |
 | GET | `/feed/analysis?days(30–730 · ค่าเริ่มต้น 180)` | **วิเคราะห์อาหาร (P7)** ทั้งฟาร์ม → `FeedAnalysis` (ดูด้านล่าง) |
-| GET | `/feed/plan?systemId` | `{ plan \| null, crabs, preview: 14 วัน [{ date, feed, skip, itemId, override, dueAt, need }] }` |
+| GET | `/feed/plan?systemId` | `{ plan(+ confirmNeeded) \| null, crabs, preview: 14 วัน [{ date, feed, skip, itemId, override, dueAt, need }] }` |
 | PUT | `/feed/plan` | `{ systemId, onDays(1–14), offDays(0–14 · 0=ทุกวัน), anchorDate?('YYYY-MM-DD' ไม่ส่ง = วันนี้), timeOfDay, pattern 'SINGLE'\|'ALTERNATE', itemId, altItemId?(ALTERNATE บังคับ ต่างจาก itemId), piecesPerCrab(0–20), active? }` → เหมือน GET |
 | PUT | `/feed/plan/day` | `{ systemId, date, skip, itemId \| null }` ปรับวันเดียว · ทั้งคู่ว่าง = กลับไปตามแผน · `skip` วันที่มีรอบเปิดแต่ยังไม่ให้ = รอบนั้นเป็น SKIPPED |
-| GET | `/feed/current?systemId` | (เรียก sync ก่อน) `{ plan, items, round: { id, feedDate, dueAt, fedAt, entries:[{crabId,boxId,itemId,pieces,result}] } \| null, next: { date, dueAt, itemId, pieces, crabs, need } \| null, shortages:[{itemId,need,have}], review:[{id,feedDate,dueAt,fedAt,total,little,none}], last: { roundId, feedDate, results:[{crabId,result}](เฉพาะไม่กิน/กินน้อย) } \| null }` |
+| GET | `/feed/current?systemId` | (เรียก sync ก่อน) `{ plan(+ confirmNeeded), items, round: { id, feedDate, dueAt, fedAt, entries:[{crabId,boxId,itemId,pieces,result}] } \| null, next: { date, dueAt, itemId, pieces, crabs, need } \| null, shortages:[{itemId,need,have}], review:[{id,feedDate,dueAt,fedAt,total,little,none}], last: { roundId, feedDate, results:[{crabId,result}](เฉพาะไม่กิน/กินน้อย) } \| null }` |
 | GET | `/feed/rounds?systemId&take(≤60)` | ล่าสุดก่อน `[{ id, feedDate, dueAt, status, fedAt, closedAt, autoClosed, reviewPending, total, little, none, food:[{itemId,qty}] }]` |
 | GET | `/feed/rounds/:id` | รอบ + `entries[{ crabId, boxId, itemId, pieces, result, crabName, boxCode, side }]` เรียงด้าน/แถว/ช่อง |
 | POST | `/feed/rounds/start` | `{ systemId }` → 201 `{ id }` รอบของวันนี้ (ก่อนเวลา/นอกแผนได้) · วันนี้ปิดไปแล้ว = 400 · รอบเก่าที่ยังเปิด = ปิดให้ (autoClosed) |
@@ -221,7 +223,7 @@ Rule = { id, systemId, kind, defaultKey, locked, title, icon, priority, repeat(+
 - กินหมดแค่ไหน: ต่ออาหาร `score` = (กินหมด + กินน้อย/2) ÷ มื้อ · สรุปได้เมื่อมี ≥ 2 อาหารที่มี ≥ 20 มื้อ · ต่าง < 3 จุด = พอๆ กัน
 - `FeedAnalysis = { from, to, days, items:[{id,name,emoji}], growth:{ groups:[{itemId\|null, intervals, crabs, perWeek}], verdict: {kind:'faster',fastId,slowId,diff} \| {kind:'same',ids,diff} \| {kind:'single',itemId\|null}(ให้อย่างเดียว) \| {kind:'not_enough',need:[{itemId,intervals,crabs}]} }, eating:{ items:[{itemId,meals,ate,little,none,score}], verdict: {kind:'better',bestId,worstId,diff} \| {kind:'same',ids,diff} \| {kind:'single',itemId} \| {kind:'not_enough',need:[{itemId,meals}]} }, totals:{crabs,intervals,meals} }`
 
-⚠ ใหม่: `feeding_plan_missing` (menu `feed`, target `feed-plan`, `systemIds` = ระบบที่ยังไม่มีแผน) · `feed_stock_missing` (`feed`, `feed-stock-set`, `itemIds` = อาหารที่อยู่ในแผนแต่ยังไม่ใส่จำนวน · ยังไม่มีแผนเลย = ทุกอาหารถ้ายังไม่มีอันไหนใส่จำนวน) · `feed_low` (`feed`, `feed-low`, count, `itemIds`) · `feeding_review` (`crabs`, `crabs-feed-review`, count) · (2026-11-17 แยก target ของ 2 เรื่องสต็อก เดิมใช้ `feed-stock` ร่วมกัน)
+⚠ ใหม่: `feeding_plan_missing` (menu `feed`, target `feed-plan`, `systemIds` = ระบบที่ยังไม่มีแผน) · `feed_stock_missing` (`feed`, `feed-stock-set`, `itemIds` = อาหารที่อยู่ในแผนแต่ยังไม่ใส่จำนวน · ยังไม่มีแผนเลย = ทุกอาหารถ้ายังไม่มีอันไหนใส่จำนวน) · `feed_low` (`feed`, `feed-low`, count, `itemIds`) · `feeding_review` (`crabs`, `crabs-feed-review`, count) · `feeding_plan_confirm` (L4 · สวิตช์ `starter` · `feed`, `feed-plan`, `systemIds` = แผนเริ่มต้นที่ยังไม่ได้กด "ใช้แผนนี้") · (2026-11-17 แยก target ของ 2 เรื่องสต็อก เดิมใช้ `feed-stock` ร่วมกัน)
 
 ## น้ำ (P5) — `/water` · ต้องมีสิทธิ์ใช้งาน · ของคนอื่น = 404
 
@@ -236,7 +238,7 @@ Rule = { id, systemId, kind, defaultKey, locked, title, icon, priority, repeat(+
 
 | Method | Path | หมายเหตุ |
 |---|---|---|
-| GET | `/water?systemId` | `WaterState = { v2, params:[{ id, key, name, unit, color, min, max, active, sortOrder, rules:[{ when, action, substanceId, amount, doseUnit, effect, note, auto }] }], substances:[{id,name}], lastTest:{id,testedAt} \| null, latest:[{ paramId, value, testedAt, testId, stale, status 'LOW'\|'HIGH'\|'OK'\|'NA', zone 'good'\|'watch'\|'act'\|'danger'\|null, ammonia:{ read, adjusted, factor, ph, tempC, phAssumed, tempAssumed } \| null }], advice:[{ paramId, testId, when, action 'DOSE'\|'WARN'\|'RETEST'\|null(ยังไม่ตั้งกฎ), substanceId, substanceName, amount, unit, note, label, done:{id,label,at} \| null }] }` |
+| GET | `/water?systemId` | `WaterState = { v2, confirmNeeded(L4: เกณฑ์มาตรฐานที่ตั้งให้ตอนสร้างระบบ ยังไม่ได้ตรวจ), params:[{ id, key, name, unit, color, min, max, active, sortOrder, rules:[{ when, action, substanceId, amount, doseUnit, effect, note, auto }] }], substances:[{id,name}], lastTest:{id,testedAt} \| null, latest:[{ paramId, value, testedAt, testId, stale, status 'LOW'\|'HIGH'\|'OK'\|'NA', zone 'good'\|'watch'\|'act'\|'danger'\|null, ammonia:{ read, adjusted, factor, ph, tempC, phAssumed, tempAssumed } \| null }], advice:[{ paramId, testId, when, action 'DOSE'\|'WARN'\|'RETEST'\|null(ยังไม่ตั้งกฎ), substanceId, substanceName, amount, unit, note, label, done:{id,label,at} \| null }] }` |
 | GET | `/water/summary?systemId` | แถบหน้ากล่องปู `{ params(จำนวนที่วัด), missingTargets, testedAt \| null, off:[{paramId,key,name,status,danger}], pending(ข้อที่ยังไม่ทำ · ไม่นับวัดซ้ำเฉยๆ) }` |
 | GET | `/water/tests?systemId&take(≤60, 20)&before(ISO)` | ใหม่ก่อน `[{ id, testedAt, note, readings:[{paramId,value}], actions:[{id,paramId,label,at}] }]` |
 | POST | `/water/tests` | `{ systemId, testedAt?(ISO ไม่ส่ง = ตอนนี้ · อนาคต/เกิน 1 ปี = 400), note?, values:[{paramId,value}] ≥1 }` → 201 `WaterState & { testId }` · **งาน "วัดค่าน้ำ" ของระบบปิดเอง** (AUTO · รอบถัดไปนับจากเวลาที่วัด · ย้อนหลังเก่ากว่าครั้งล่าสุด = ไม่แตะ) · มีคำแนะนำ `RETEST` = แจ้งเตือนรอบถัดไปเป็นพรุ่งนี้ |
@@ -244,15 +246,15 @@ Rule = { id, systemId, kind, defaultKey, locked, title, icon, priority, repeat(+
 | DELETE | `/water/tests/:id` | 204 |
 | POST | `/water/params` | `{ systemId, name, unit?, color '#rrggbb', min?, max? }` → 201 `{ id }` · ชื่อซ้ำ = 400 (ที่ซ่อนไว้ = เอากลับมา) |
 | PATCH | `/water/params/:id` | `{ name?, unit?, color?, min?, max?, active? }` → 204 · `active:false` = ไม่ได้วัดค่านี้ (ซ่อน · ประวัติยังอยู่) · min > max = 400 |
-| PUT | `/water/params/targets` | ตั้งทีเดียวทุกค่า `{ systemId, items:[{ id, min, max, unit?, active }] }` → `WaterState` |
-| POST | `/water/params/defaults` | **ใช้ค่ามาตรฐาน** `{ systemId }` → `WaterState` · 8 ค่าเริ่มต้น (ค่าน้ำแบบใหม่ = 9 ค่า): เกณฑ์ + หน่วย + กฎต่ำ/สูง กลับเป็นค่ามาตรฐาน (เปิดค่าที่ซ่อนกลับมา) · ค่าที่เพิ่มเอง/ผลวัดเดิมไม่แตะ |
+| PUT | `/water/params/targets` | ตั้งทีเดียวทุกค่า `{ systemId, items:[{ id, min, max, unit?, active }] }` → `WaterState` · = ตรวจแล้ว (`confirmNeeded` → false) |
+| POST | `/water/params/defaults` | **ใช้ค่ามาตรฐาน** `{ systemId }` → `WaterState` · 8 ค่าเริ่มต้น (ค่าน้ำแบบใหม่ = 9 ค่า): เกณฑ์ + หน่วย + กฎต่ำ/สูง กลับเป็นค่ามาตรฐาน (เปิดค่าที่ซ่อนกลับมา) · ค่าที่เพิ่มเอง/ผลวัดเดิมไม่แตะ · = ตรวจแล้ว (`confirmNeeded` → false) |
 | PUT | `/water/params/:id/rules/:when` | `when = LOW \| HIGH` · `{ action, substanceId? \| substanceName?(สารใหม่), amount?, doseUnit?, effect?, note? }` → 204 · `DOSE` ต้องมีสาร + amount + doseUnit · แก้แล้ว `auto` = false (เปลี่ยนลิตรไม่คิดใหม่ให้) |
 | DELETE | `/water/params/:id/rules/:when` | 204 |
 | POST | `/water/substances` | `{ name }` → 201 `{ id }` (มีอยู่แล้ว/เคยลบ = ตัวเดิม) · PATCH `/water/substances/:id` `{ name?, active? }` |
 | POST | `/water/actions` | "ใส่แล้ว ✓" `{ testId, paramId, amount?(ใส่จริง) }` → 204 · เก็บ `label` ไว้ (เช่น "ใส่แมกนีเซียม 4 ช้อนแกง") · ไม่ได้หลุดแล้ว/กดซ้ำ = 400 · ไม่มีกฎ = "รับทราบแล้ว" |
 | DELETE | `/water/actions/:id` | ยกเลิก → 204 |
 
-⚠ ใหม่: `water_targets_missing` (menu `water`, target `water-targets`, count = ค่าที่วัดแต่ยังไม่มีเกณฑ์, `systemIds`) · `water_first_test` (`water`, `water-record`, `systemIds` = ตั้งเกณฑ์ครบแล้วแต่ยังไม่เคยวัด · ลำดับนำทาง ตั้งเกณฑ์ → วัดครั้งแรก) · `water_action` (`water`, `water-advice`, count = คำแนะนำที่ยังไม่ได้ทำ, `systemIds`)
+⚠ ใหม่: `water_targets_missing` (menu `water`, target `water-targets`, count = ค่าที่วัดแต่ยังไม่มีเกณฑ์, `systemIds`) · `water_first_test` (`water`, `water-record`, `systemIds` = ตั้งเกณฑ์ครบแล้วแต่ยังไม่เคยวัด · ลำดับนำทาง ตั้งเกณฑ์ → วัดครั้งแรก) · `water_action` (`water`, `water-advice`, count = คำแนะนำที่ยังไม่ได้ทำ, `systemIds`) · `water_confirm` (L4 · สวิตช์ `starter` · `water`, `water-targets`, `systemIds` = เกณฑ์ที่ตั้งให้ยังไม่ได้ตรวจ)
 
 ## ขายปู (P6) — `/sales` · ต้องมีสิทธิ์ใช้งาน · ของคนอื่น = 404
 

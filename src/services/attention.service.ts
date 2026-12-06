@@ -5,6 +5,7 @@ import { forecast } from './feed/stock.service';
 import { waterAttention } from './water/water.service';
 import { unreadForUser } from './community/bug.service';
 import { villageAttention } from './village/village.service';
+import { featureOn } from './features.service';
 
 // ════════════════════════════════════════════════════════════════════
 //  ป้าย ⚠ นำทาง — รวม "สิ่งที่ยังไม่ได้ทำ/ยังไม่ได้ตั้งค่า" ไว้ที่เดียว
@@ -40,6 +41,7 @@ const sysPrefix = (names: string[], total: number) => (total > 1 && names.length
 
 export async function getAttention(user: AuthUser): Promise<AttentionItem[]> {
   const items: AttentionItem[] = [];
+  const starter = await featureOn('starter', user.role);
   const [me, systems, lotsNoCost, crabs, due, bugs, village] = await Promise.all([
     prisma.user.findUnique({ where: { id: user.id }, select: { notifyEmail: true } }),
     prisma.crabSystem.count({ where: { ownerId: user.id } }),
@@ -81,6 +83,25 @@ export async function getAttention(user: AuthUser): Promise<AttentionItem[]> {
         systemIds: w.missing.map((x) => x.systemId),
       });
     }
+    // L4: เกณฑ์มาตรฐานที่ตั้งให้ตอนสร้างระบบ ยังไม่ได้กด "ใช้เกณฑ์นี้" (ปุ่มเดียวกับตั้งเกณฑ์)
+    if (starter) {
+      const unconfirmed = await prisma.crabSystem.findMany({
+        where: { ownerId: user.id, waterConfirmNeeded: true },
+        select: { id: true, name: true },
+        orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+      });
+      if (unconfirmed.length) {
+        items.push({
+          key: 'water_confirm',
+          level: 'setup',
+          menu: 'water',
+          target: 'water-targets',
+          title: `${sysPrefix(unconfirmed.map((s) => s.name), w.systems)}ตรวจเกณฑ์ค่าน้ำที่ตั้งไว้ให้`,
+          cta: 'ตรวจเกณฑ์',
+          systemIds: unconfirmed.map((s) => s.id),
+        });
+      }
+    }
     if (w.noTest.length) {
       items.push({
         key: 'water_first_test',
@@ -111,7 +132,7 @@ export async function getAttention(user: AuthUser): Promise<AttentionItem[]> {
   if (systems > 0) {
     const [allSystems, plans, foods, fc, review] = await Promise.all([
       prisma.crabSystem.findMany({ where: { ownerId: user.id }, select: { id: true, name: true }, orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }] }),
-      prisma.feedingPlan.findMany({ where: { ownerId: user.id }, select: { systemId: true, itemId: true, altItemId: true, pattern: true } }),
+      prisma.feedingPlan.findMany({ where: { ownerId: user.id }, select: { systemId: true, itemId: true, altItemId: true, pattern: true, confirmNeeded: true } }),
       prisma.feedItem.findMany({ where: { ownerId: user.id, active: true }, select: { id: true, name: true, stockSet: true } }),
       forecast(user.id),
       prisma.feedingRound.count({ where: { ownerId: user.id, reviewPending: true } }),
@@ -127,6 +148,19 @@ export async function getAttention(user: AuthUser): Promise<AttentionItem[]> {
         title: `${sysPrefix(noPlan.map((s) => s.name), allSystems.length)}ยังไม่ได้ตั้งแผนให้อาหาร`,
         cta: 'ตั้งแผน',
         systemIds: noPlan.map((s) => s.id),
+      });
+    }
+    // L4: แผนเริ่มต้นที่ตั้งให้ตอนสร้างระบบ ยังไม่ได้กด "ใช้แผนนี้"
+    const unconfirmedPlans = starter ? allSystems.filter((s) => plans.some((p) => p.systemId === s.id && p.confirmNeeded)) : [];
+    if (unconfirmedPlans.length) {
+      items.push({
+        key: 'feeding_plan_confirm',
+        level: 'setup',
+        menu: 'feed',
+        target: 'feed-plan',
+        title: `${sysPrefix(unconfirmedPlans.map((s) => s.name), allSystems.length)}ตรวจแผนให้อาหารที่ตั้งไว้ให้`,
+        cta: 'ตรวจแผน',
+        systemIds: unconfirmedPlans.map((s) => s.id),
       });
     }
     // อาหารเริ่มต้น (ปลา/หอย) มีให้แล้ว · ที่ต้องใส่จำนวนคืออาหารที่อยู่ในแผน (อย่างอื่นไม่บังคับ)

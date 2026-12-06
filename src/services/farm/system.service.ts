@@ -7,6 +7,8 @@ import type { AuthUser } from '../auth.service';
 import { defaultRulesData } from '../reminders/defaults';
 import { applyWaterDefaults, recalcAutoDoses } from '../water/defaults';
 import { featureOn } from '../features.service';
+import { ensureFeedItems } from '../feed/items';
+import { createDefaultPlan } from '../feed/plan.service';
 import { checkEveryDays } from '../reminders/rule.service';
 import { TX_OPTS } from './lot.service';
 
@@ -132,6 +134,9 @@ export async function createSystem(
   const shape = normShape(input.rows, input.cols, input.rowCols);
   const name = input.name.trim();
   const v2 = await featureOn('water_v2', user.role);
+  // L4: ได้แผนให้อาหารเริ่มต้น + ขั้น "ตรวจ" แผนอาหาร/เกณฑ์น้ำ (สวิตช์ปิด = แบบเดิม: ไม่มีแผน · เกณฑ์น้ำไม่ต้องตรวจ)
+  const starter = await featureOn('starter', user.role);
+  if (starter) await ensureFeedItems(user.id);
   return prisma.$transaction(async (tx) => {
     // ล็อกแถวผู้ใช้ก่อน → 2 คำขอสร้างพร้อมกันเข้าคิว ตัวที่ 2 เห็นชื่อซ้ำแล้วถูกปฏิเสธ (เช็คก่อน transaction = ผ่านทั้งคู่)
     await tx.$queryRaw`SELECT \`id\` FROM \`User\` WHERE \`id\` = ${user.id} FOR UPDATE`;
@@ -147,6 +152,7 @@ export async function createSystem(
         rowCols: shape.rowCols ?? Prisma.DbNull,
         sortOrder: count + 1,
         waterLiters: input.waterLiters ?? null,
+        waterConfirmNeeded: starter,
       },
       select: SYSTEM_SELECT,
     });
@@ -157,6 +163,7 @@ export async function createSystem(
     await tx.reminderRule.createMany({ data: defaultRulesData(user.id, system.id, new Date()) });
     // ค่าน้ำ 8 ค่า (ค่าน้ำแบบใหม่ = 9 ค่า รวมอุณหภูมิ) + เกณฑ์ + กฎต่ำ/สูง ตามค่ามาตรฐาน (ลูกค้าขอ 2026-11-28) — จำนวนสารคิดจากปริมาณน้ำ
     await applyWaterDefaults(tx, user.id, system.id, input.waterLiters ?? null, v2);
+    if (starter) await createDefaultPlan(tx, user.id, system.id);
     return { ...shapeSystem(system), aliveCrabs: 0 };
   }, TX_OPTS);
 }

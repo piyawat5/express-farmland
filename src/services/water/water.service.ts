@@ -22,7 +22,7 @@ type ActionRow = { id: number; testId: number; paramId: number; label: string; a
 
 async function ownedSystem(user: AuthUser, systemId: number) {
   return assertOwned(
-    await prisma.crabSystem.findUnique({ where: { id: systemId }, select: { id: true, ownerId: true, waterLiters: true, waterDefaultsAt: true } }),
+    await prisma.crabSystem.findUnique({ where: { id: systemId }, select: { id: true, ownerId: true, waterLiters: true, waterDefaultsAt: true, waterConfirmNeeded: true } }),
     user,
     'ระบบปูนี้',
   );
@@ -170,6 +170,8 @@ export async function getState(user: AuthUser, systemId: number) {
   return {
     params: params.map(shapeParam),
     substances: subs.rows.filter((s) => s.active).map((s) => ({ id: s.id, name: s.name })),
+    /** L4: เกณฑ์มาตรฐานที่ระบบตั้งให้ ยังไม่ได้กด "ใช้เกณฑ์นี้" */
+    confirmNeeded: sys.waterConfirmNeeded,
     ...evaluate(params, tests, actions, subs.map, v2),
   };
 }
@@ -353,7 +355,14 @@ export async function updateParam(user: AuthUser, id: number, input: { name?: st
 export async function resetDefaults(user: AuthUser, systemId: number) {
   const sys = await ownedSystem(user, systemId);
   const v2 = await waterV2(user);
-  await prisma.$transaction((tx) => applyWaterDefaults(tx, user.id, systemId, sys.waterLiters, v2), { timeout: 20_000 });
+  await prisma.$transaction(
+    async (tx) => {
+      await applyWaterDefaults(tx, user.id, systemId, sys.waterLiters, v2);
+      // เลือกใช้ค่ามาตรฐานเอง = ตรวจแล้ว
+      await tx.crabSystem.update({ where: { id: systemId }, data: { waterConfirmNeeded: false } });
+    },
+    { timeout: 20_000 },
+  );
   return getState(user, systemId);
 }
 
@@ -362,14 +371,16 @@ export async function saveTargets(user: AuthUser, input: { systemId: number; ite
   await ownedSystem(user, input.systemId);
   await assertParamsOf(input.systemId, input.items.map((i) => i.id));
   for (const i of input.items) checkRange(i.min, i.max);
-  await prisma.$transaction(
-    input.items.map((i) =>
+  await prisma.$transaction([
+    ...input.items.map((i) =>
       prisma.waterParam.update({
         where: { id: i.id },
         data: { min: i.min, max: i.max, active: i.active, ...(i.unit !== undefined ? { unit: i.unit.trim() } : {}) },
       }),
     ),
-  );
+    // บันทึกเกณฑ์ทั้งหมด (รวมกด "ใช้เกณฑ์นี้" ของเกณฑ์ที่ตั้งไว้ให้) = ตรวจแล้ว
+    prisma.crabSystem.update({ where: { id: input.systemId }, data: { waterConfirmNeeded: false } }),
+  ]);
   return getState(user, input.systemId);
 }
 

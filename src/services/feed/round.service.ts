@@ -95,6 +95,8 @@ export async function syncFeeding(ownerId: number, now = new Date()) {
     // มีรอบของวันนี้หรือใหม่กว่าแล้ว (เช่นกดเริ่มเองก่อนเวลา) → ไม่ต้องทำอะไร
     const newer = await prisma.feedingRound.count({ where: { systemId: plan.systemId, feedDate: { gte: latest.date } } });
     if (newer) continue;
+    // ระบบยังไม่มีปู (เพิ่งสร้างแล้วได้แผนเริ่มต้น · ขายหมดแล้ว) = ไม่เปิดรอบ ไม่ขึ้นงาน "ให้อาหารปู" (L4)
+    if (!(await aliveCount(plan.systemId))) continue;
     // ลืมปิดรอบเก่า → ปิดให้ (ตัวที่ไม่ได้แตะ = กินหมด) แล้วถามยืนยันทีหลัง
     const stale = await prisma.feedingRound.findMany({ where: { systemId: plan.systemId, status: 'OPEN' }, select: { id: true } });
     for (const r of stale) await closeRoundRow(r.id, { auto: true, now });
@@ -193,6 +195,7 @@ export async function getCurrent(user: AuthUser, systemId: number, now = new Dat
           itemId: plan.itemId,
           altItemId: plan.altItemId,
           piecesPerCrab: plan.piecesPerCrab.toNumber(),
+          confirmNeeded: plan.confirmNeeded,
         }
       : null,
     items: items.map((it) => ({ ...it, qty: it.qty.toNumber() })),
