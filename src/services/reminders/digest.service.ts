@@ -53,17 +53,17 @@ async function sendDigest(u: DigestUser, now: Date, opts: { test?: boolean } = {
           multiSystem && t.system?.name ? escapeHtml(t.system.name) : null,
           late > 0 ? `<span style="color:#dc2626">เลยมา ${late} วัน</span>` : 'วันนี้',
         ].filter(Boolean);
-        return `<li style="margin: 6px 0; font-size: 16px;">${t.rule?.icon ?? KIND_ICON[t.kind]} <b>${escapeHtml(t.title)}</b> <span style="color:#64748b">· ${bits.join(' · ')}</span></li>`;
+        return `<li style="margin: 6px 0; font-size: 16px;">${t.rule?.icon ?? KIND_ICON[t.kind]} <b>${escapeHtml(t.title)}</b> <span style="color:#6F5B4B">· ${bits.join(' · ')}</span></li>`;
       })
       .join('');
     return `<h3 style="color:${g.color}; margin: 18px 0 4px; font-size: 17px;">${g.label} (${list.length})</h3><ul style="padding-left: 20px; margin: 0;">${items}</ul>`;
   }).join('');
 
-  const hello = `<p style="font-size: 16px; color: #334155;">สวัสดีครับ${u.name ? ` คุณ${escapeHtml(u.name)}` : ''} ${
+  const hello = `<p style="font-size: 16px; color: #463A30;">สวัสดีครับ${u.name ? ` คุณ${escapeHtml(u.name)}` : ''} ${
     tasks.length ? `มีงานที่ยังไม่ได้ทำ <b>${tasks.length} เรื่อง</b>` : 'ตอนนี้ไม่มีงานค้าง ✓'
   }</p>`;
-  const testNote = opts.test ? '<p style="color:#64748b; font-size: 14px;">(อีเมลทดสอบ ถ้าได้รับฉบับนี้ แปลว่าตั้งค่าอีเมลถูกต้องแล้ว)</p>' : '';
-  const button = `<div style="text-align:center; margin-top: 22px;"><a href="${env.FRONTEND_URL}/reminders" style="display:inline-block; background:#0d9488; color:#fff; text-decoration:none; padding: 12px 26px; border-radius: 10px; font-size: 17px;">เปิดดูงานทั้งหมด</a></div>`;
+  const testNote = opts.test ? '<p style="color:#6F5B4B; font-size: 14px;">(อีเมลทดสอบ ถ้าได้รับฉบับนี้ แปลว่าตั้งค่าอีเมลถูกต้องแล้ว)</p>' : '';
+  const button = `<div style="text-align:center; margin-top: 22px;"><a href="${env.FRONTEND_URL}/reminders" style="display:inline-block; background:#7E5433; color:#FFE4C1; text-decoration:none; padding: 12px 26px; border-radius: 10px; font-size: 17px;">เปิดดูงานทั้งหมด</a></div>`;
 
   const high = tasks.filter((t) => t.priority === 'HIGH').length;
   const subject = opts.test

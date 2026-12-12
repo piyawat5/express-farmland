@@ -15,23 +15,14 @@ export const transporter = nodemailer.createTransport({
       : undefined,
 });
 
-/** ครอบเนื้อหาด้วย template อีเมลธีมปูคอนโด */
+/** ข้อความล้วน (ขึ้นบรรทัดด้วย \n) ในกรอบอีเมล v2 — อีเมลบัญชี: เปิดใช้งาน/สลิปไม่ผ่าน/มีคนทดลอง
+ *  content วางลง HTML ตรงๆ → ข้อความที่ผู้ใช้พิมพ์ต้อง escape มาก่อน */
 export function renderEmail(content: string, heading = 'แจ้งเตือนงานเลี้ยงปู'): string {
-  return `
-  <div style="font-family: Arial, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #f0f4f8;">
-    <div style="background-color: #ffffff; padding: 30px; border-radius: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.08);">
-      <div style="text-align: center; margin-bottom: 24px;">
-        <h1 style="color: #e76f51; margin: 0;">🦀 ระบบปูคอนโด</h1>
-        <p style="color: #2a9d8f; margin-top: 4px;">${heading}</p>
-      </div>
-      <div style="border-left: 4px solid #2a9d8f; padding-left: 16px; margin: 20px 0;">
-        <p style="color: #333; font-size: 16px; line-height: 1.7; white-space: pre-line;">${content}</p>
-      </div>
-      <div style="margin-top: 28px; padding-top: 18px; border-top: 1px solid #eee; text-align: center; color: #999; font-size: 12px;">
-        <p>ส่งอัตโนมัติจากระบบจัดการเลี้ยงปูคอนโด (RAS)</p>
-      </div>
-    </div>
-  </div>`;
+  return renderEmailHtml(
+    `<p style="color: #463A30; font-size: 16px; line-height: 1.7; white-space: pre-line; margin: 0;">${content}</p>`,
+    heading,
+    'ส่งอัตโนมัติจากทองหลางฟาร์ม',
+  );
 }
 
 export interface SendMailInput {
@@ -49,7 +40,7 @@ export async function sendNotificationEmail(input: SendMailInput) {
   return transporter.sendMail({
     from: env.MAIL_FROM ?? env.EMAIL_USER,
     to,
-    subject: input.subject ?? 'แจ้งเตือนจากระบบปูคอนโด',
+    subject: input.subject ?? 'แจ้งเตือนจากทองหลางฟาร์ม',
     html: renderEmail(input.content, input.heading),
   });
 }
@@ -58,17 +49,17 @@ export async function sendNotificationEmail(input: SendMailInput) {
 export const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-/** กรอบอีเมล v2 (สีหลัก teal เหมือนหน้าเว็บ) — innerHtml ต้อง escape ข้อความผู้ใช้มาแล้ว */
+/** กรอบอีเมล v2 (สีทองหลางฟาร์มเหมือนหน้าเว็บธีมสว่าง: พื้น #E7E0D8 · หัวครีม #FFE4C1 · ตัวน้ำตาล) — innerHtml ต้อง escape ข้อความผู้ใช้มาแล้ว */
 export function renderEmailHtml(innerHtml: string, heading: string, footer = 'ส่งอัตโนมัติจากทองหลางฟาร์ม · ตั้งเวลาส่ง/ปิดอีเมลได้ที่เมนูบัญชี &amp; การแจ้งเตือน'): string {
   return `
-  <div style="font-family: Kanit, Tahoma, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto; padding: 16px; background-color: #f0fdfa;">
-    <div style="background-color: #ffffff; padding: 24px; border-radius: 14px; border: 1px solid #ccfbf1;">
-      <div style="text-align: center; margin-bottom: 18px;">
+  <div style="font-family: Kanit, Tahoma, 'Segoe UI', sans-serif; max-width: 600px; margin: 0 auto; padding: 16px; background-color: #E7E0D8;">
+    <div style="background-color: #ffffff; padding: 24px; border-radius: 14px; border: 1px solid #D2C6B9;">
+      <div style="text-align: center; margin-bottom: 18px; padding: 14px 12px; border-radius: 12px; background-color: #FFE4C1;">
         <div style="font-size: 30px;">🦀</div>
-        <h1 style="color: #0f766e; margin: 4px 0 0; font-size: 22px;">${escapeHtml(heading)}</h1>
+        <h1 style="color: #432D1D; margin: 4px 0 0; font-size: 22px;">${escapeHtml(heading)}</h1>
       </div>
       ${innerHtml}
-      <div style="margin-top: 24px; padding-top: 14px; border-top: 1px solid #eee; text-align: center; color: #94a3b8; font-size: 12px;">
+      <div style="margin-top: 24px; padding-top: 14px; border-top: 1px solid #E7E0D8; text-align: center; color: #8C7764; font-size: 12px;">
         ${footer}
       </div>
     </div>

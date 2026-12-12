@@ -219,18 +219,18 @@ async function notifyAdminsNewSlip(slipId: number) {
   const mismatch = slip.amount.toNumber() !== slip.plan.priceTHB.toNumber();
   const link = `${env.FRONTEND_URL.replace(/\/$/, '')}/admin/slips`;
   const row = (k: string, v: string) =>
-    `<tr><td style="padding:6px 10px;color:#64748b;white-space:nowrap;">${k}</td><td style="padding:6px 10px;color:#0f172a;font-weight:600;">${v}</td></tr>`;
+    `<tr><td style="padding:6px 10px;color:#6F5B4B;white-space:nowrap;">${k}</td><td style="padding:6px 10px;color:#2C1E14;font-weight:600;">${v}</td></tr>`;
   const html = `
-    <p style="font-size:16px;color:#334155;margin:0 0 12px;">มีลูกค้าส่งสลิปเข้ามา รอคุณตรวจ</p>
+    <p style="font-size:16px;color:#463A30;margin:0 0 12px;">มีลูกค้าส่งสลิปเข้ามา รอคุณตรวจ</p>
     <table style="border-collapse:collapse;font-size:15px;margin-bottom:14px;">
       ${row('ลูกค้า', escapeHtml(who))}
       ${row('แพ็กเกจ', escapeHtml(slip.plan.name))}
       ${row('ยอด', `฿${amount}${mismatch ? ' <span style="color:#d97706;">(ไม่ตรงราคาแพ็กเกจ)</span>' : ''}`)}
       ${slip.note ? row('ข้อความ', escapeHtml(slip.note)) : ''}
     </table>
-    <p style="margin:0 0 16px;"><img src="${escapeHtml(slip.imageUrl)}" alt="สลิป" style="max-width:100%;max-height:420px;border-radius:10px;border:1px solid #e2e8f0;" /></p>
+    <p style="margin:0 0 16px;"><img src="${escapeHtml(slip.imageUrl)}" alt="สลิป" style="max-width:100%;max-height:420px;border-radius:10px;border:1px solid #E7E0D8;" /></p>
     <p style="text-align:center;margin:0;">
-      <a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 22px;border-radius:10px;background:#0d9488;color:#ffffff;text-decoration:none;font-weight:600;">เปิดหน้าตรวจสลิป</a>
+      <a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 22px;border-radius:10px;background:#7E5433;color:#FFE4C1;text-decoration:none;font-weight:600;">เปิดหน้าตรวจสลิป</a>
     </p>`;
   await sendHtmlEmail({
     to: to.join(', '),
