@@ -39,7 +39,8 @@
 | GET | `/auth/providers` | `{ providers: ('facebook'\|'google'\|'line')[] }` — ปุ่มโซเชียลที่ตั้งค่าแล้ว (โชว์เฉพาะตัวที่ใช้ได้) |
 | GET | `/auth/oauth/:provider/start` | provider = `google` · `line` · `facebook` → redirect ไปหน้า consent |
 | GET | `/auth/oauth/:provider/callback` | redirect กลับ `FRONTEND_URL/oauth/callback#accessToken=..&refreshToken=..` หรือ `#error=..` |
-| GET/POST | `/scheduler/tick` | ใช้ secret แทนการล็อกอิน: header `x-scheduler-secret` หรือ `?secret=` (ผิด = 401) → `{ now, checked, sent, failed }` · Plesk Scheduled Task เรียก**ทุก 15 นาที** · ส่งอีเมลสรุปงานค้างให้คนที่ถึงชั่วโมงส่ง (ชั่วโมงละไม่เกิน 1 ฉบับ/คน · ไม่มีงานค้าง/ไม่มีอีเมล/หมดสิทธิ์ = ไม่ส่ง) |
+| GET/POST | `/scheduler/tick` | ใช้ secret แทนการล็อกอิน: header `x-scheduler-secret` หรือ `?secret=` (ผิด = 401) → `{ now, checked, sent, failed, sensors: { offline, purged } \| null }` (`sensors` = เครื่องวัด: เตือนขาดการติดต่อ + ลบค่าเก่ากว่า 90 วัน · พัง = `null` อีเมลยังส่ง) · Plesk Scheduled Task เรียก**ทุก 15 นาที** · ส่งอีเมลสรุปงานค้างให้คนที่ถึงชั่วโมงส่ง (ชั่วโมงละไม่เกิน 1 ฉบับ/คน · ไม่มีงานค้าง/ไม่มีอีเมล/หมดสิทธิ์ = ไม่ส่ง) |
+| POST | `/device/readings` | เครื่องวัด (ESP32) ส่งค่า · ใช้กุญแจแทนการล็อกอิน ดูหัวข้อ "อุปกรณ์วัดค่าน้ำ" |
 
 redirect URI ที่ต้องลงทะเบียนในแต่ละ console: `<OAUTH_CALLBACK_BASE>/<provider>/callback` (dev: `http://localhost:3000/api/auth/oauth/<provider>/callback`)
 
@@ -337,11 +338,35 @@ Rule = { id, systemId, kind, defaultKey, locked, title, icon, priority, repeat(+
 
 ⚠ ใหม่: `village_request` (`village`, `village-requests`, มี `count`) · `village_mail` (`village`, `village-mail`, `count` = จดหมายใหม่ + คำตอบใหม่)
 
+## อุปกรณ์วัดค่าน้ำ (IoT) — สวิตช์ `iot` · ของคนอื่น = 404
+**เครื่องส่งค่า** `POST /device/readings` · header `x-device-key: <กุญแจ>` · body `{ fw?, calibrated? (ไม่ส่ง = false), values: [{ key: 'PH'|'TEMP'|'SAL', value }] (1-5 ค่า ไม่ซ้ำ) }` → `{ ok: true, nextSec }`
+- เจ้าของ/ระบบมาจากกุญแจเท่านั้น (`ownerId`/`systemId` ใน body ถูกทิ้ง) · เวลาใช้ของ server
+- ช่วงที่รับ: PH 0-14 · TEMP -10-100 · SAL 0-100 (นอกช่วง = 400) · `nextSec` = env `DEVICE_INTERVAL_SEC` (ค่าเริ่มต้น 60 · ทดสอบ 10)
+- 401 กุญแจผิด/เครื่องปิดใช้งาน · 402 เจ้าของหมดสิทธิ์ · 403 สวิตช์ `iot` ไม่เปิดให้เจ้าของ หรือบัญชีถูกระงับ · 429 ถี่กว่า 5 วินาที
+- **ไม่เขียนลง `WaterTest`** (ไม่กระทบค่าน้ำที่วัดมือ/งาน "วัดค่าน้ำ")
+
+**เจ้าของ** — ต้องมีสิทธิ์ใช้งาน · สวิตช์ไม่เปิดให้ = 403
+| Method | Path | หมายเหตุ |
+|---|---|---|
+| GET | `/devices` | `{ devices: DeviceItem[], alerts: SensorAlert[] }` ทุกระบบของฉัน (ใช้กับป๊อปอัป) |
+| GET | `/devices/live?systemId=` | `{ now, devices: (DeviceItem & { series: [{ key, points: [{ at, avg, min, max }] }] })[], alerts }` · กราฟ 24 ชม. ช่วงละ 10 นาที · เฉพาะเครื่องที่เปิดใช้งาน |
+| POST | `/devices` | `{ name, systemId }` → 201 `{ device, key }` · **`key` เห็นครั้งเดียว** · ชื่อซ้ำ/เกิน 10 เครื่อง = 400 |
+| PATCH | `/devices/:id` | `{ name?, systemId?, active? }` → device · ย้ายระบบ/ปิดใช้งาน = ปิดการเตือนที่ค้าง |
+| POST | `/devices/:id/rotate-key` | → `{ device, key }` · กุญแจเก่าใช้ไม่ได้ทันที |
+| DELETE | `/devices/:id` | 204 · ลบค่า/การเตือนของเครื่องด้วย |
+| POST | `/devices/alerts/:id/ack` | "รับทราบ" → 204 |
+
+`DeviceItem = { id, systemId, name, keyHint, active, firmwareVersion, lastSeenAt, online (ส่งค่าภายใน 10 นาที), createdAt, latest: [{ key, value, calibrated, at, paramId, min, max, status, zone }] }` (`status`/`zone` เหมือน `/water` · `POST` `PATCH` `rotate-key` ไม่มี `latest`)
+`SensorAlert = { id, deviceId, deviceName, systemId, systemName, key|null, status 'LOW'|'HIGH'|'OFFLINE', danger, value|null, calibrated, min, max, openedAt, lastNotifiedAt, ackAt, needsAck }` · `key:null` = ขาดการติดต่อ · **`needsAck` = ต้องเด้งป๊อปอัป**
+
+กติกาเตือน (`lib/sensor.ts` · เกณฑ์จาก `WaterParam` + `assess()` เดิม): หลุดเกณฑ์ 3 ครั้งติด (ภายใน 20 นาที) = เปิด · กลับเข้าเกณฑ์ลึกเกินขอบ 0.05 3 ครั้งติด = ปิด · เตือนซ้ำทุก 60 นาที (รับทราบแล้ว 6 ชม.) · กลายเป็นอันตราย = เตือนทันทีแม้รับทราบแล้ว · ความเค็ม/อุณหภูมิเทียบเฉพาะหน่วย ppt/°C
+
 ## Realtime (WebSocket) — `ws(s)://<api-host>/ws`
 ต่อด้วย subprotocol `['jwt', <accessToken>]` (ผิด/หมดอายุ = ปิดด้วย 4401 → refresh แล้วต่อใหม่) · server ส่ง `{ t:'hello' }`
 client ส่ง `{ t:'subscribe', systemId }` (ระบบของตัวเองเท่านั้น — ไม่ใช่ = `{ t:'error' }`) / `{ t:'unsubscribe', systemId }` / `{ t:'ping' }`
 server "เคาะ" `{ t:'feeding.changed', systemId }` ทุกครั้งที่รอบ/ผลการกินเปลี่ยน → client ไป `GET /feed/current` ใหม่ (ไม่มี payload — หลุดก็ไม่เพี้ยน)
 `GET /health` → `realtime: { enabled, path }` · ปิดด้วย `REALTIME_ENABLED=false` (หน้าเว็บถอยไป polling 20 วิ)
+เครื่องวัดค่าน้ำ (ถึงเจ้าของทุกจอ ไม่ต้อง subscribe): `{ t:'sensor.changed', systemId, deviceId }` ค่าใหม่/รับทราบแล้ว · `{ t:'sensor.alert', systemId, alertId }` เปิดเตือน/เตือนซ้ำ → ไป `GET /devices` ใหม่
 
 **หมู่บ้าน (P9)** — ห้องเดินเล่นแยกจากห้องรอบให้อาหาร (แขกไม่ได้ `feeding.*`)
 client: `{ t:'village.enter', systemId, x, y, f }` (เช็คสิทธิ์ครั้งเดียวตอนเข้า — ไม่มีสิทธิ์ = `{ t:'village.kicked' }`) · `{ t:'village.move', systemId, x, y, f }` (≤10 ครั้ง/วิ · บีบให้อยู่ 0–200 · ปัด 1 ตำแหน่ง) · `{ t:'village.emote', systemId, emote }` · `{ t:'village.leave', systemId }` · `f` = `'u'|'d'|'l'|'r'`

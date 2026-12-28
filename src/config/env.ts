@@ -72,6 +72,9 @@ const schema = z.object({
   WS_PATH: z.string().default('/ws'),
   // ping ทุกกี่วินาที — nginx ของ Plesk ตัดสายที่เงียบเกิน proxy_read_timeout (ดีฟอลต์ 60 วิ)
   WS_HEARTBEAT_SEC: z.coerce.number().int().min(5).default(30),
+
+  // เครื่องวัดค่าน้ำ (ESP32) ส่งค่าทุกกี่วินาที — server เป็นคนบอกเครื่องในคำตอบ · ตอนทดสอบตั้ง 10
+  DEVICE_INTERVAL_SEC: z.coerce.number().int().min(10).max(300).default(60),
 });
 
 const parsed = schema.safeParse(process.env);

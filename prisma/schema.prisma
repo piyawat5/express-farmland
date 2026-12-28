@@ -12,6 +12,7 @@
 //    P7            หน้าแรก (ไม่มีตารางใหม่ — จำใน User.uiPrefs)
 //    P8            ชุมชน (ไอเดีย + ถูกใจ · แจ้งปัญหา + ตอบกลับ · ประกาศ + รับทราบ) — ลิงก์คลิปสอนอยู่ใน AppSetting "content"
 //    P9            หมู่บ้านฟาร์ม
+//    IoT           อุปกรณ์วัดค่าน้ำอัตโนมัติ (ESP32) · ค่าจากเซนเซอร์ · การเตือน (docs/farmland-iot-ph-realtime.md)
 // ════════════════════════════════════════════════════════════════════
 
 generator client {
@@ -81,6 +82,7 @@ model User {
   waterSubstances WaterSubstance[]
   waterTests      WaterTest[]
   waterActions    WaterAction[]
+  devices         Device[]
 
   // ── ขาย & บัญชี (P6) ──
   sales         Sale[]
@@ -274,6 +276,7 @@ model CrabSystem {
   waterParams   WaterParam[]
   waterTests    WaterTest[]
   waterActions  WaterAction[]
+  devices       Device[]
   sales         Sale[]
 
   @@index([ownerId])
@@ -1186,4 +1189,74 @@ model FarmLetter {
 
   @@index([systemId, deletedAt])
   @@index([authorId, deletedAt])
+}
+
+// ─────────────────────────────────────────────────────────────────────
+//  อุปกรณ์วัดค่าน้ำอัตโนมัติ (IoT) — ESP32 ส่งค่าด้วยกุญแจประจำเครื่อง
+//  ⚠️ แยกจาก WaterTest โดยตั้งใจ: ค่าส่งทุกนาทีจะดันผลวัดมือออกจาก "30 ครั้งล่าสุด" และปิดงาน "วัดค่าน้ำ" ผิดๆ
+// ─────────────────────────────────────────────────────────────────────
+
+model Device {
+  id              Int        @id @default(autoincrement())
+  owner           User       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  ownerId         Int
+  system          CrabSystem @relation(fields: [systemId], references: [id], onDelete: Cascade)
+  systemId        Int
+  name            String     @db.VarChar(40)
+  /// sha256 ของกุญแจ (แบบเดียวกับ RefreshToken) — กุญแจจริงแสดงครั้งเดียวตอนสร้าง
+  keyHash         String     @unique @db.VarChar(64)
+  /// 4 ตัวท้ายของกุญแจ ไว้ให้ผู้ใช้เทียบ
+  keyHint         String     @db.VarChar(8)
+  /// false = ปิดใช้งาน (เครื่องส่งค่ามา = 401)
+  active          Boolean    @default(true)
+  firmwareVersion String?    @db.VarChar(20)
+  /// รับค่าครั้งล่าสุด (เวลา server) — ใช้จำกัดความถี่ + ดูว่าออนไลน์ไหม
+  lastSeenAt      DateTime?
+  createdAt       DateTime   @default(now())
+
+  readings SensorReading[]
+  alerts   SensorAlert[]
+
+  @@index([ownerId])
+}
+
+model SensorReading {
+  id         Int      @id @default(autoincrement())
+  device     Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  deviceId   Int
+  /// ระบบที่เครื่องอยู่ ณ ตอนวัด (ย้ายเครื่องแล้ว ค่าเก่ายังเป็นของระบบเดิม)
+  systemId   Int
+  /// ตรงกับ WaterParam.key: PH TEMP SAL
+  paramKey   String   @db.VarChar(8)
+  value      Decimal  @db.Decimal(10, 3)
+  calibrated Boolean  @default(false)
+  at         DateTime @default(now())
+
+  @@index([deviceId, paramKey, at])
+  @@index([systemId, paramKey, at])
+}
+
+model SensorAlert {
+  id             Int       @id @default(autoincrement())
+  device         Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  deviceId       Int
+  ownerId        Int
+  systemId       Int
+  /// PH TEMP SAL — null = เครื่องขาดการติดต่อ (OFFLINE)
+  paramKey       String?   @db.VarChar(8)
+  /// LOW | HIGH | OFFLINE
+  status         String    @db.VarChar(8)
+  /// เคยถึงระดับอันตรายระหว่างการเตือนนี้ (ไม่ลดกลับจนกว่าจะปิด กันเด้งซ้ำที่ขอบ)
+  danger         Boolean   @default(false)
+  value          Decimal?  @db.Decimal(10, 3)
+  /// ค่าล่าสุดของการเตือนนี้มาจากหัววัดที่คาลิเบรตแล้วไหม
+  calibrated     Boolean   @default(false)
+  /// มีค่าเฉพาะตอนยังไม่จบ "dev:3:PH" — กันแจ้งซ้ำเมื่อคำขอมาพร้อมกัน (แนวเดียวกับ Task.openKey)
+  openKey        String?   @unique @db.VarChar(40)
+  openedAt       DateTime  @default(now())
+  lastNotifiedAt DateTime  @default(now())
+  ackAt          DateTime?
+  closedAt       DateTime?
+
+  @@index([ownerId, closedAt])
 }

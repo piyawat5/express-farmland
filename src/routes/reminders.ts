@@ -8,6 +8,7 @@ import * as rules from '../services/reminders/rule.service';
 import * as tasks from '../services/reminders/task.service';
 import { runDigests, sendTestDigest } from '../services/reminders/digest.service';
 import { parseYmd } from '../services/reminders/schedule';
+import { sensorTick } from '../services/devices/alert.service';
 
 // ════════════════════════════════════════════════════════════════════
 //  แจ้งเตือน (P3) — หน้าเดียว 3 แท็บ: วันนี้ · ปฏิทิน · ตั้งค่าเตือน
@@ -144,7 +145,13 @@ function requireSchedulerSecret(req: Request, _res: Response, next: NextFunction
 
 export async function tick(now = new Date()) {
   const digest = await runDigests(now);
-  return { now: now.toISOString(), ...digest };
+  // แยก try/catch: ส่วนเซนเซอร์พังต้องไม่กระทบอีเมลสรุป
+  const sensors = await sensorTick(now).catch((err) => {
+    // eslint-disable-next-line no-console
+    console.error('sensor tick failed:', err instanceof Error ? err.message : err);
+    return null;
+  });
+  return { now: now.toISOString(), ...digest, sensors };
 }
 
 export const schedulerRouter = Router();

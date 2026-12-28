@@ -14,11 +14,12 @@ import { ledgerRouter, saleRouter } from './sales';
 import { announcementRouter, bugRouter, ideaRouter, learnRouter } from './community';
 import villageRouter from './village';
 import { tipsRouter } from './tips';
+import { deviceIngestRouter, deviceRouter } from './devices';
 import { markDirty } from '../services/reminders/task.service';
 
 // ════════════════════════════════════════════════════════════════════
 //  ลำดับชั้นสิทธิ์ (สำคัญ — เพิ่ม route ใหม่ให้ถูกชั้น):
-//    1. public           health, auth, scheduler (ใช้ secret แทนการล็อกอิน)
+//    1. public           health, auth, scheduler (ใช้ secret แทนการล็อกอิน), device (ใช้กุญแจประจำเครื่อง)
 //    2. ล็อกอินแล้ว        billing (หน้ารอเปิดใช้งาน), uploads, admin (+requireAdmin), แจ้งปัญหา, ประกาศ, คลิปสอน
 //    3. มีสิทธิ์ใช้งาน      ทุกอย่างของฟาร์ม
 // ════════════════════════════════════════════════════════════════════
@@ -30,6 +31,7 @@ api.use(healthRoutes);
 api.use('/auth', authRoutes); // /me ใช้ requireAuth ในตัว
 api.get('/public/shop', publicShopHandler); // ช่องทางติดต่อ (หน้านโยบาย/ลบข้อมูล ที่ไม่ต้องล็อกอิน)
 api.use('/scheduler', schedulerRouter); // Plesk Scheduled Task ทุก 15 นาที (ส่งอีเมลแจ้งเตือนตามเวลา)
+api.use('/device', deviceIngestRouter); // ESP32 ส่งค่า (header x-device-key) · ไม่ผ่าน markDirty
 
 // ── 2. ล็อกอินแล้ว (ยังไม่ต้องจ่ายเงิน) ─────────────────────────────────
 api.use(requireAuth);
@@ -71,5 +73,7 @@ api.use('/ideas', ideaRouter);
 api.use('/village', villageRouter);
 // การ์ดแนะนำ (L3 · ความรู้ แยกจาก ⚠ ที่เป็นงานต้องทำ)
 api.use('/tips', tipsRouter);
+// อุปกรณ์วัดค่าน้ำอัตโนมัติ (สวิตช์ iot)
+api.use('/devices', deviceRouter);
 
 export default api;

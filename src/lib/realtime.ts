@@ -52,6 +52,10 @@ export type ServerEvent =
   | { t: 'village.kicked'; systemId: number }
   /** มีคนขอเข้าชม / มีจดหมายหรือคำตอบใหม่ → หน้าเว็บโหลด ⚠ ใหม่ */
   | { t: 'village.inbox' }
+  /** เครื่องวัดส่งค่าใหม่ / รับทราบการเตือนแล้ว → ไป GET /devices ใหม่ (ส่งถึงเจ้าของเครื่องเท่านั้น) */
+  | { t: 'sensor.changed'; systemId: number; deviceId: number }
+  /** เปิดการเตือนใหม่ / เตือนซ้ำ → หน้าเว็บเด้งป๊อปอัป */
+  | { t: 'sensor.alert'; systemId: number; alertId: number }
   | { t: 'pong' }
   | { t: 'error'; message: string };
 
