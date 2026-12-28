@@ -22,3 +22,6 @@ npm-debug.log*
 Thumbs.db
 .vscode/
 .idea/
+
+# firmware ESP32: Wi-Fi + กุญแจเครื่อง (repo นี้เป็นสาธารณะ ห้าม commit)
+secrets.h
