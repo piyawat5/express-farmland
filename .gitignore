@@ -25,3 +25,4 @@ Thumbs.db
 
 # firmware ESP32: Wi-Fi + กุญแจเครื่อง (repo นี้เป็นสาธารณะ ห้าม commit)
 secrets.h
+dev_api.h

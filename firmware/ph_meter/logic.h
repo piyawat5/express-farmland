@@ -48,3 +48,48 @@ inline uint32_t nextSecFrom(const char *body) {
 inline void buildBody(char *out, size_t size, const char *fw, float ph, bool calibrated) {
   snprintf(out, size, "{\"fw\":\"%s\",\"calibrated\":%s,\"values\":[{\"key\":\"PH\",\"value\":%.3f}]}", fw, calibrated ? "true" : "false", ph);
 }
+
+// ── หน้าตั้งค่าผ่านมือถือ ──
+const int KEY_LEN = 48;
+
+inline bool ssidOk(const char *s) {
+  size_t n = strlen(s);
+  return n >= 1 && n <= 32;
+}
+
+/** ว่าง = Wi-Fi ไม่มีรหัส · WPA ใช้ 8-63 ตัว */
+inline bool passOk(const char *s) {
+  size_t n = strlen(s);
+  return n == 0 || (n >= 8 && n <= 63);
+}
+
+/** ตัดช่องว่าง/ขึ้นบรรทัดที่ติดมาตอนคัดลอก · out ต้องยาว KEY_LEN + 1 */
+inline bool cleanKey(char *out, const char *in) {
+  int n = 0;
+  for (; *in; in++) {
+    char c = *in;
+    if (c == ' ' || c == '\n' || c == '\r' || c == '\t') continue;
+    if (c >= 'A' && c <= 'F') c += 'a' - 'A';
+    if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) || n == KEY_LEN) return false;
+    out[n++] = c;
+  }
+  out[n] = 0;
+  return n == KEY_LEN;
+}
+
+/** ชื่อ Wi-Fi ข้างบ้านเป็นข้อความอะไรก็ได้ ต้อง escape ก่อนใส่ JSON */
+inline void jsonEscape(char *out, size_t size, const char *in) {
+  size_t n = 0;
+  for (; *in && n + 7 < size; in++) {
+    unsigned char c = *in;
+    if (c == '"' || c == '\\') {
+      out[n++] = '\\';
+      out[n++] = c;
+    } else if (c < 0x20) {
+      n += snprintf(out + n, size - n, "\\u%04x", c);
+    } else {
+      out[n++] = c;
+    }
+  }
+  out[n] = 0;
+}
